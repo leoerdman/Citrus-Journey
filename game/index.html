@@ -1,0 +1,4254 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#6fc3e6" />
+    <meta name="description" content="Citrus Journey — катите цитрус по парящему архипелагу, собирайте плоды и перья. 3D-игра в браузере." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='24' fill='%23ff9a1f'/%3E%3Ccircle cx='24' cy='30' r='5' fill='%23ffc46a' opacity='.7'/%3E%3Cpath d='M32 12c4-8 14-9 18-6-3 7-11 9-18 6z' fill='%2374cf3f'/%3E%3C/svg%3E" />
+    <title>Citrus Journey</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+    <style>
+      :root {
+        --panel: rgba(18, 38, 30, 0.72);
+        --border: rgba(255, 255, 255, 0.18);
+        --text: #f3f8f1;
+        --muted: #c2d6c6;
+        --accent: #b8f24a;
+        --accent-text: #14240f;
+        /* Вырез и закруглённые углы экрана: панели держатся внутри безопасной зоны */
+        --sat: env(safe-area-inset-top, 0px);
+        --sar: env(safe-area-inset-right, 0px);
+        --sab: env(safe-area-inset-bottom, 0px);
+        --sal: env(safe-area-inset-left, 0px);
+      }
+      body[data-mode='blue'] {
+        --panel: rgba(8, 30, 48, 0.8);
+        --border: rgba(159, 227, 255, 0.3);
+        --text: #e3f6ff;
+        --muted: #9cc4d8;
+        --accent: #9fe3ff;
+        --accent-text: #06202f;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; overflow: hidden; }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        color: var(--text);
+        background: linear-gradient(180deg, #6fc3e6 0%, #b9e8dc 55%, #f7f0c8 100%);
+        transition: background 0.4s;
+      }
+      body[data-mode='blue'] {
+        background:
+          linear-gradient(rgba(159, 227, 255, 0.07) 1px, transparent 1px) 0 0 / 40px 40px,
+          linear-gradient(90deg, rgba(159, 227, 255, 0.07) 1px, transparent 1px) 0 0 / 40px 40px,
+          radial-gradient(circle at 50% 45%, #14486b, #061a29);
+      }
+      #view { position: fixed; inset: 0; }
+      #view canvas { display: block; }
+      .panel {
+        position: fixed;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28);
+      }
+      #help {
+        top: calc(16px + var(--sat)); left: calc(16px + var(--sal)); width: 42px; height: 42px; padding: 0; margin: 0;
+        display: grid; place-items: center; font-size: 17px; font-weight: 800; line-height: 1;
+        border-radius: 50%;
+      }
+      #help.on { background: var(--accent); color: var(--accent-text); }
+      #score {
+        top: calc(16px + var(--sat)); left: calc(68px + var(--sal)); display: flex; align-items: center; gap: 14px; padding: 8px 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      #score .island { font-size: 12px; color: var(--muted); }
+      #score .pick { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+      #score .dot { width: 10px; height: 10px; border-radius: 50%; }
+      #score .dot.fruit { background: #ffd54a; box-shadow: 0 0 9px rgba(255, 213, 74, 0.75); }
+      #score .dot.feather { background: #fff1c9; box-shadow: 0 0 9px rgba(255, 241, 201, 0.75); }
+      #about {
+        top: calc(68px + var(--sat)); left: calc(16px + var(--sal)); width: 306px; padding: 14px;
+        max-width: calc(100vw - 32px - var(--sal) - var(--sar));
+        max-height: calc(100dvh - 96px - var(--sat) - var(--sab)); overflow-y: auto;
+        font-size: 13px; line-height: 1.55;
+      }
+      #about[hidden] { display: none; }
+      #about b { display: block; margin-bottom: 6px; font-size: 15px; }
+      #about p { margin: 0 0 8px; color: var(--muted); }
+      #about p:last-child { margin-bottom: 0; }
+      .panel-note {
+        position: fixed; left: 50%; bottom: calc(26px + var(--sab)); transform: translateX(-50%);
+        padding: 9px 18px; border-radius: 999px;
+        width: max-content; max-width: calc(100vw - 32px); text-align: center; overflow-wrap: anywhere;
+        font-size: 13px; font-weight: 600; color: var(--accent-text); background: var(--accent);
+        opacity: 0; transition: opacity 0.25s; pointer-events: none;
+      }
+      .panel-note.on { opacity: 1; }
+      #gear {
+        top: calc(16px + var(--sat)); right: calc(16px + var(--sar)); width: 46px; height: 46px; padding: 0; margin: 0;
+        display: grid; place-items: center; font-size: 19px; line-height: 1;
+      }
+      #gear.on { background: var(--accent); color: var(--accent-text); }
+      #settings {
+        top: calc(72px + var(--sat)); right: calc(16px + var(--sar)); width: 296px; padding: 14px;
+        display: flex; flex-direction: column; gap: 9px;
+        max-width: calc(100vw - 32px - var(--sal) - var(--sar));
+        max-height: calc(100vh - 96px); overflow-y: auto;
+        max-height: calc(100dvh - 96px - var(--sat) - var(--sab));
+      }
+      #settings[hidden] { display: none; }
+      #settings h4 {
+        margin: 4px 0 0; font-size: 11px; letter-spacing: 0.09em;
+        text-transform: uppercase; color: var(--muted); font-weight: 700;
+      }
+      #settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+      #settings .row input[type='range'] { width: 116px; }
+      #settings button.wide { width: 100%; font-size: 13px; padding: 8px 10px; }
+      #settings .switch { min-width: 72px; font-size: 13px; padding: 6px 10px; }
+      #settings .hint { font-size: 11px; color: var(--muted); line-height: 1.4; }
+      button {
+        font: inherit; font-size: 14px; font-weight: 600; color: var(--text);
+        background: rgba(255, 255, 255, 0.09); border: 1px solid var(--border);
+        border-radius: 10px; padding: 9px 14px; cursor: pointer;
+        transition: background 0.15s, color 0.15s;
+      }
+      button.on { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+      /* Подсветка наведением — только там, где есть мышь: на таче она залипает */
+      @media (hover: hover) {
+        button:hover { background: rgba(255, 255, 255, 0.18); }
+        button.on:hover { background: var(--accent); }
+        #help:hover, #gear:hover { background: var(--accent); color: var(--accent-text); }
+      }
+      input[type='range'] { width: 150px; accent-color: var(--accent); }
+      #fallback {
+        display: none; position: fixed; inset: 0; align-items: center; justify-content: center;
+        flex-direction: column; gap: 10px; padding: 24px; text-align: center;
+        background: #10231b; font-size: 18px; z-index: 10;
+      }
+      #fallback small { font-size: 14px; color: var(--muted); }
+
+      /* Тач-управление: стик слева внизу, прыжок справа внизу */
+      .touch { display: none; }
+      body.touch-on .touch { display: block; }
+      body.touch-on.panel-open .touch { display: none; } /* панели на телефоне перекрыли бы стик и прыжок */
+      #stick {
+        position: fixed; left: calc(22px + var(--sal)); bottom: calc(22px + var(--sab));
+        width: 132px; height: 132px; border-radius: 50%;
+        touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+      }
+      #stick-knob {
+        position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+        border-radius: 50%; background: var(--accent); opacity: 0.85; pointer-events: none;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+      }
+      #jump {
+        position: fixed; right: calc(22px + var(--sar)); bottom: calc(30px + var(--sab));
+        width: 84px; height: 84px; padding: 0; border-radius: 50%;
+        font-size: 13px; font-weight: 700;
+        touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+      }
+      #jump.held { background: var(--accent); color: var(--accent-text); }
+      body.touch-on .panel-note { bottom: calc(170px + var(--sab)); }
+
+      @media (max-width: 420px) {
+        #score { gap: 8px; padding: 7px 10px; left: calc(64px + var(--sal)); }
+        #score .island { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #score .pick { font-size: 12px; gap: 4px; }
+        #gear { right: calc(10px + var(--sar)); width: 42px; height: 42px; }
+        #help { left: calc(12px + var(--sal)); }
+        #settings, #about { left: calc(10px + var(--sal)); right: calc(10px + var(--sar)); width: auto; max-width: none; }
+        #settings .row input[type='range'] { width: 96px; }
+        #stick { width: 116px; height: 116px; }
+        #jump { width: 74px; height: 74px; }
+      }
+    </style>
+  </head>
+  <body data-mode="nature">
+    <div id="view"></div>
+
+    <button id="help" class="panel" type="button" aria-label="Справка" aria-expanded="false" aria-controls="about">?</button>
+
+    <div id="score" class="panel" aria-label="Собрано">
+      <span class="island" id="score-island">—</span>
+      <span class="pick"><i class="dot fruit"></i><span id="score-fruits">0/0</span></span>
+      <span class="pick"><i class="dot feather"></i><span id="score-feathers">0/0</span></span>
+    </div>
+
+    <div id="about" class="panel" hidden>
+      <b>Citrus Journey</b>
+      <p>Острова связаны мостами и идут по цепочке от джунглей к рассветному острову.</p>
+      <p>Стрелки или WASD — катиться, пробел — прыжок, F — вид от третьего лица или обзор. На телефоне и планшете: стик слева внизу — катиться, кнопка справа — прыжок; камера — перетаскиванием по экрану.</p>
+      <p>Плоды лежат на земле, перья висят в воздухе: до них достать можно только прыжком.</p>
+      <p>Сорвались с края — вернётесь в центр своего острова. Собранное сохраняется в браузере.</p>
+    </div>
+
+    <div id="note" class="panel-note" role="status" aria-live="polite"></div>
+
+    <button id="gear" class="panel" type="button" aria-label="Настройки" aria-expanded="false" aria-controls="settings">⚙</button>
+
+    <div id="settings" class="panel" role="region" aria-label="Настройки" hidden>
+      <h4>Вид</h4>
+      <label class="row"><span>От третьего лица</span><button id="btn-cam" class="switch on" type="button" aria-pressed="true">Да</button></label>
+      <label class="row"><span>Вращение сцены</span><button id="btn-spin" class="switch" type="button" aria-pressed="false">Нет</button></label>
+      <label class="row"><span>Чертёж</span><button id="btn-mode" class="switch" type="button" aria-pressed="false">Нет</button></label>
+
+      <h4>Звук</h4>
+      <label class="row"><span>Музыка</span><button id="btn-music" class="switch on" type="button" aria-pressed="true">Да</button></label>
+      <label class="row"><span>Громкость музыки</span><input id="rng-music" type="range" min="0" max="1" step="0.01" value="0.55" /></label>
+      <label class="row"><span>Эффекты</span><button id="btn-sfx" class="switch on" type="button" aria-pressed="true">Да</button></label>
+      <label class="row"><span>Громкость эффектов</span><input id="rng-sfx" type="range" min="0" max="1" step="0.01" value="0.85" /></label>
+
+      <h4>Разборка</h4>
+      <label class="row"><span>Степень</span><input id="rng" type="range" min="0" max="1" step="0.01" value="0" /></label>
+      <button id="btn-explode" class="wide" type="button">Разобрать</button>
+
+      <h4>Прогресс</h4>
+      <button id="btn-reset" class="wide" type="button">Сбросить</button>
+      <span class="hint">Плоды и перья сохраняются в браузере.</span>
+    </div>
+
+    <div id="stick" class="touch panel" role="presentation"><div id="stick-knob"></div></div>
+    <button id="jump" class="touch panel" type="button" aria-label="Прыжок">Прыжок</button>
+
+    <div id="fallback" role="alert"><span id="fallback-text">WebGL недоступен в этом браузере</span><small id="fallback-hint"></small></div>
+
+    <script>
+      // Страховка старта: если three.js не пришёл с CDN или модуль упал до первого
+      // кадра, вместо белого экрана — понятное сообщение. Игра снимает его сама.
+      (function () {
+        function fail(text, hint) {
+          if (window.__citrusStarted) return;
+          var el = document.getElementById('fallback');
+          if (!el || el.style.display === 'flex') return;
+          document.getElementById('fallback-text').textContent = text;
+          document.getElementById('fallback-hint').textContent = hint || '';
+          el.dataset.boot = '1';
+          el.style.display = 'flex';
+        }
+        window.__citrusBootFail = fail;
+        window.__citrusBootTimer = setTimeout(function () {
+          fail('Игра не запустилась', 'Не удалось загрузить библиотеку three.js с CDN. Проверьте подключение к интернету и обновите страницу.');
+        }, 20000);
+      })();
+    </script>
+    <script type="module" onerror="window.__citrusBootFail && window.__citrusBootFail('Игра не загрузилась', 'Библиотека three.js недоступна (CDN не ответил). Проверьте подключение к интернету и обновите страницу.')">
+      import * as THREE from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+      // =====================================================================
+      // 1. СЛУЧАЙ И ШУМ
+      //    Каждый остров строится своим зерном, поэтому у них разный рельеф,
+      //    но один и тот же архипелаг при каждой загрузке.
+      // =====================================================================
+      function makeRand(seed) {
+        let s = seed | 0;
+        const next = () => {
+          s = (s + 0x6d2b79f5) | 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+        return { next, rr: (a, b) => a + next() * (b - a), pick: (arr) => arr[Math.floor(next() * arr.length)] };
+      }
+      const world = makeRand(20261113);
+      const clamp = THREE.MathUtils.clamp;
+      const smooth = (x) => x * x * (3 - 2 * x);
+
+      function hash3(x, y, z) {
+        const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+        return s - Math.floor(s);
+      }
+      function noise3(x, y, z) {
+        const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+        const u = smooth(x - xi), v = smooth(y - yi), w = smooth(z - zi);
+        const L = (a, b, t) => a + (b - a) * t;
+        return L(
+          L(L(hash3(xi, yi, zi), hash3(xi + 1, yi, zi), u), L(hash3(xi, yi + 1, zi), hash3(xi + 1, yi + 1, zi), u), v),
+          L(L(hash3(xi, yi, zi + 1), hash3(xi + 1, yi, zi + 1), u), L(hash3(xi, yi + 1, zi + 1), hash3(xi + 1, yi + 1, zi + 1), u), v),
+          w
+        );
+      }
+      const fbm = (x, y, z) =>
+        noise3(x, y, z) * 0.6 + noise3(x * 2.1, y * 2.1, z * 2.1) * 0.3 + noise3(x * 4.3, y * 4.3, z * 4.3) * 0.1;
+
+      // =====================================================================
+      // 2. РЕНДЕР, КАМЕРА, СВЕТ
+      // =====================================================================
+      const soft = (() => {
+        const c = document.createElement('canvas');
+        const gl = c.getContext('webgl2') || c.getContext('webgl');
+        if (!gl) return true;
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      })();
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: !soft, alpha: true, powerPreference: 'high-performance' });
+      } catch (err) {
+        document.getElementById('fallback').style.display = 'flex';
+        throw err;
+      }
+      renderer.setClearColor(0x000000, 0);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      renderer.setPixelRatio(soft ? 1 : Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = !soft;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      document.getElementById('view').appendChild(renderer.domElement);
+      renderer.domElement.setAttribute('role', 'img');
+      renderer.domElement.setAttribute('aria-label', 'Парящий архипелаг: цитрус катится по островам');
+
+      // Видеокарта может сбросить контекст (сон ноутбука, драйвер, нехватка памяти).
+      // Просим браузер вернуть его и перезапускаемся с чистого листа.
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        const fb = document.getElementById('fallback');
+        document.getElementById('fallback-text').textContent = 'Видеокарта сбросила 3D-контекст';
+        document.getElementById('fallback-hint').textContent = 'Ждём, пока браузер его вернёт, и перезапустим игру. Если ничего не происходит — обновите страницу.';
+        fb.style.display = 'flex';
+      });
+      renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 300);
+      camera.position.set(23, 14, 26);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 4;
+      controls.maxDistance = 90;
+      controls.target.set(0, -0.6, 0);
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.7;
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.35;
+      pmrem.dispose();
+
+      scene.add(new THREE.HemisphereLight(0xcfeeff, 0x4a3b2a, 0.9));
+      const sun = new THREE.DirectionalLight(0xfff1d0, 2.6);
+      sun.position.set(9, 15, 7);
+      sun.castShadow = !soft;
+      sun.shadow.mapSize.set(2048, 2048);
+      Object.assign(sun.shadow.camera, { near: 1, far: 60, left: -16, right: 16, top: 16, bottom: -16 });
+      // Листья двусторонние: без запаса по нормали они мерцают в тени
+      sun.shadow.bias = -0.0009;
+      sun.shadow.normalBias = 0.07;
+      scene.add(sun);
+      scene.add(sun.target);
+
+      // Солнце едет за цитрусом: тени всегда вокруг игрока, а не только у старта.
+      // Цель привязана к сетке текселей карты теней в осях света — иначе при
+      // движении края теней дрожат.
+      const SUN_OFFSET = sun.position.clone();
+      const SHADOW_TEXEL = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
+      const _sunZ = SUN_OFFSET.clone().normalize();
+      const _sunX = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), _sunZ).normalize();
+      const _sunY = new THREE.Vector3().crossVectors(_sunZ, _sunX);
+      function followSun(p) {
+        const a = Math.round(p.dot(_sunX) / SHADOW_TEXEL) * SHADOW_TEXEL;
+        const b = Math.round(p.dot(_sunY) / SHADOW_TEXEL) * SHADOW_TEXEL;
+        const c = p.dot(_sunZ);
+        sun.target.position.set(0, 0, 0).addScaledVector(_sunX, a).addScaledVector(_sunY, b).addScaledVector(_sunZ, c);
+        sun.position.copy(sun.target.position).add(SUN_OFFSET);
+        sun.target.updateMatrixWorld();
+      }
+      const fill = new THREE.DirectionalLight(0x9fd8ff, 0.5);
+      fill.position.set(-8, 4, -7);
+      scene.add(fill);
+
+      // =====================================================================
+      // 3. МАТЕРИАЛЫ
+      //    Общие для всех островов. Палитры тем создаются на остров.
+      // =====================================================================
+      const flat = (color, extra = {}) =>
+        new THREE.MeshStandardMaterial({ color, roughness: 0.92, metalness: 0, flatShading: true, ...extra });
+      const M = {
+        cloud: flat(0xffffff, { roughness: 1 }),
+        coconut: flat(0x4a3323),
+        citrus: flat(0xff9a1f),
+        leafFresh: flat(0x74cf3f, { side: THREE.DoubleSide }),
+        eyeWhite: flat(0xfdfbf5),
+        eyeDark: flat(0x241d18),
+        wood: flat(0xa8794c, { side: THREE.DoubleSide }),
+        rope: flat(0x8a6a45),
+        fruit: flat(0xffd54a, { emissive: 0xffb300, emissiveIntensity: 0.7, roughness: 0.5 }),
+        feather: flat(0xfff1c9, { emissive: 0xffce6a, emissiveIntensity: 0.5, side: THREE.DoubleSide }),
+        fruitHalo: new THREE.MeshBasicMaterial({
+          color: 0xffe08a, transparent: true, opacity: 0.2,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        }),
+        shadow: new THREE.MeshBasicMaterial({ color: 0x1b2a14, transparent: true, opacity: 0.3, depthWrite: false }),
+        lampGlow: flat(0xffe9b0, { emissive: 0xffc46a, emissiveIntensity: 1.4, roughness: 0.4 }),
+        tent: flat(0xe8dcc0, { roughness: 0.95, side: THREE.DoubleSide }),
+      };
+
+      // Мост под стать острову: доска и верёвка, каменная кладка с парапетом,
+      // лёд или светящийся кристалл. Форма доски одна, отличается облицовка.
+      const BRIDGE_STYLES = {
+        wood: { deck: M.wood, rail: M.rope, post: M.wood, parapet: false },
+        stone: { deck: flat(0x9c9284, { side: THREE.DoubleSide }), rail: null, post: flat(0x8c8273), parapet: true, wall: flat(0x9c9284, { side: THREE.DoubleSide }) },
+        ice: { deck: flat(0xd6ecf8, { roughness: 0.3, side: THREE.DoubleSide }), rail: flat(0xbfe8ff, { roughness: 0.3 }), post: flat(0xbfe8ff), parapet: false },
+        crystal: {
+          deck: flat(0x8f63c4, { emissive: 0x5a2a9a, emissiveIntensity: 0.5, side: THREE.DoubleSide }),
+          rail: flat(0xc9a3ff, { emissive: 0x9a4dff, emissiveIntensity: 0.8 }),
+          post: flat(0xb98cff),
+          parapet: true,
+          wall: flat(0x8f63c4, { emissive: 0x5a2a9a, emissiveIntensity: 0.4, side: THREE.DoubleSide }),
+        },
+      };
+      const BRIDGE_BY_THEME = {
+        jungle: 'wood', meadow: 'wood', autumn: 'wood',
+        pine: 'ice', crystal: 'crystal', sunrise: 'crystal',
+        canyon: 'stone', volcanic: 'stone',
+      };
+      // Режим «Чертёж»: один материал-заслонка и линии рёбер
+      const blueMat = new THREE.MeshBasicMaterial({
+        color: 0x0c3552, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      });
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x9fe3ff, transparent: true, opacity: 0.85 });
+
+      // Круглая мягкая точка для брызг и светлячков
+      const dotTex = (() => {
+        const c = document.createElement('canvas');
+        c.width = c.height = 32;
+        const x = c.getContext('2d');
+        const g = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.4, 'rgba(255,255,255,0.6)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g;
+        x.fillRect(0, 0, 32, 32);
+        return new THREE.CanvasTexture(c);
+      })();
+
+      // =====================================================================
+      // 4. РЕЕСТР ДЕТАЛЕЙ: режимы вида и разборка
+      // =====================================================================
+      const registry = [];   // { mesh, role, mat }
+      const edgeLines = [];
+      const explodables = []; // { obj, rest, off, delay, bob }
+      const animators = [];  // (t, dt) => void
+      const edgeCache = new Map();
+
+      // role: 'solid' — крупная деталь с рёбрами в чертеже, 'detail' — мелочь
+      // без рёбер (их сотни, а рёбра для них не читаются), 'tiny' — как detail,
+      // но без отбрасываемой тени (трава, цветы, камушки), 'fx' — невидима в чертеже.
+      const edgeTargets = [];
+      function reg(mesh, role = 'solid') {
+        const lit = !soft && role !== 'fx';
+        mesh.castShadow = lit && role !== 'tiny';
+        mesh.receiveShadow = lit;
+        registry.push({ mesh, role, mat: mesh.material });
+        if (role === 'solid') edgeTargets.push(mesh);
+        return mesh;
+      }
+
+      // Рёбра для «Чертежа» строятся при первом включении режима, а не на старте:
+      // EdgesGeometry на сотни мешей — заметная часть времени загрузки.
+      function buildEdges() {
+        if (!edgeTargets.length) return;
+        for (const mesh of edgeTargets) {
+          let eg = edgeCache.get(mesh.geometry);
+          if (!eg) edgeCache.set(mesh.geometry, (eg = new THREE.EdgesGeometry(mesh.geometry, 22)));
+          const line = new THREE.LineSegments(eg, edgeMat);
+          line.visible = false;
+          line.raycast = () => {};
+          mesh.add(line);
+          edgeLines.push(line);
+        }
+        edgeTargets.length = 0;
+      }
+
+      // Узел разборки: место покоя + вектор разлёта. delay 0..1 — кто стартует раньше.
+      function explodable(obj, off, delay = 0.5, bob = null) {
+        explodables.push({ obj, rest: obj.position.clone(), off: new THREE.Vector3(...off), delay, bob });
+        return obj;
+      }
+      const outward = (x, z, k, up) => {
+        const l = Math.hypot(x, z) || 1;
+        return [(x / l) * k, up, (z / l) * k];
+      };
+
+      // =====================================================================
+      // 5. СТРОИТЕЛИ ГЕОМЕТРИИ
+      // =====================================================================
+      const DEPTH = 4.2; // глубина скалы
+      const G = 0.35;    // высота земли (верх травы)
+      const TAU = Math.PI * 2;
+      const UP = new THREE.Vector3(0, 1, 0);
+
+      // Радиус скалы на высоте y под углом a — один на все слои острова.
+      // Смещение шума своё у каждого зерна: силуэты островов не совпадают.
+      function makeRockR(seed) {
+        const ox = 3 + (seed % 17) * 0.73;
+        const oz = 3 + (seed % 23) * 0.61;
+        return (y, a) => {
+          const t = clamp(-y / DEPTH, 0, 1);
+          const base = 3.15 * Math.pow(1 - t, 0.8) * (1 - 0.22 * Math.sin(t * Math.PI)) + 0.05;
+          const n = fbm(Math.cos(a) * 1.6 + ox, y * 0.9, Math.sin(a) * 1.6 + oz);
+          return base * (0.78 + n * 0.5);
+        };
+      }
+
+      function rockLayer(rockR, y0, y1, mat) {
+        const h = y0 - y1, cy = (y0 + y1) / 2;
+        const g = new THREE.CylinderGeometry(1, 1, h, 30, Math.max(2, Math.round(h * 4)));
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i), z = p.getZ(i);
+          if (Math.hypot(x, z) < 1e-4) continue;
+          const a = Math.atan2(z, x);
+          const r = rockR(cy + p.getY(i), a);
+          p.setX(i, Math.cos(a) * r);
+          p.setZ(i, Math.sin(a) * r);
+        }
+        g.computeVertexNormals();
+        const m = new THREE.Mesh(g, mat);
+        m.position.y = cy;
+        return m;
+      }
+
+      // Низкополигональный «комок»: икосаэдр, помятый шумом
+      function blob(rng, r, detail, amp, sy = 1) {
+        const g = new THREE.IcosahedronGeometry(r, detail);
+        const p = g.attributes.position, v = new THREE.Vector3(), o = rng.rr(0, 50);
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i);
+          const n = fbm((v.x / r) * 1.3 + o, (v.y / r) * 1.3 + o, (v.z / r) * 1.3 + o);
+          v.multiplyScalar(1 + (n - 0.5) * amp);
+          p.setXYZ(i, v.x, v.y * sy, v.z);
+        }
+        g.computeVertexNormals();
+        return g;
+      }
+
+      // Лист: полоса, суженная к концам, сложенная по жилке и провисшая
+      function makeLeaf(len, wid, droop) {
+        const g = new THREE.PlaneGeometry(len, wid, 8, 2);
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const t = p.getX(i) / len + 0.5;
+          const w = p.getY(i) * Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.04)), 0.7);
+          p.setXYZ(i, t * len, -droop * t * t * len * 0.5 - Math.abs(w) * 0.4, w);
+        }
+        g.computeVertexNormals();
+        return g;
+      }
+
+      // Площадка острова: полярная сетка, высота каждой вершины — из того же поля
+      // неровностей, по которому потом ищется земля под персонажем.
+      function terrainDisc(rimR, bump, rings = 7, segs = 40) {
+        const pos = [0, 0, 0];
+        for (let k = 1; k <= rings; k++) {
+          const f = k / rings;
+          for (let i = 0; i < segs; i++) {
+            const a = (i / segs) * TAU;
+            const r = rimR(a) * f;
+            pos.push(Math.cos(a) * r, bump(a, f), Math.sin(a) * r);
+          }
+        }
+        const idx = [];
+        for (let i = 0; i < segs; i++) idx.push(0, 1 + ((i + 1) % segs), 1 + i);
+        for (let k = 1; k < rings; k++) {
+          const base0 = 1 + (k - 1) * segs, base1 = 1 + k * segs;
+          for (let i = 0; i < segs; i++) {
+            const j = (i + 1) % segs;
+            idx.push(base0 + i, base1 + j, base1 + i, base0 + i, base0 + j, base1 + j);
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        g.computeBoundingSphere();
+        return g;
+      }
+
+      const leafGeos = {
+        frond: makeLeaf(1.5, 0.42, 0.9),
+        frondS: makeLeaf(1.15, 0.36, 0.8),
+        bush: makeLeaf(0.75, 0.3, 0.5),
+        fern: makeLeaf(0.5, 0.16, 0.7),
+      };
+      const coconutGeo = new THREE.IcosahedronGeometry(0.09, 0);
+      const flowerGeo = new THREE.IcosahedronGeometry(0.08, 0);
+
+      // =====================================================================
+      // 6. ТЕМЫ ОСТРОВОВ
+      //    Одна запись — весь облик острова: палитра, флора, вода, свет.
+      // =====================================================================
+      const THEMES = {
+        jungle: {
+          name: 'Джунгли',
+          earth: 0x7a5236, rockA: 0x8d7763, rockB: 0x6f5d4f, rockC: 0x55473d,
+          grass: 0x62b23c, grassDark: 0x3f8f30,
+          trunk: 0x70513a, palmTrunk: 0x9c7d55, vine: 0x2c6e2f, boulder: 0x9aa0a6,
+          leaves: [0x2f9e44, 0x51cf66, 0x2b8a3e, 0x94d82d, 0x37b24d],
+          canopy: [0x2f9e44, 0x2b8a3e, 0x40a943, 0x237a36],
+          flowers: [0xff6b9d, 0xffa94d, 0xfff3bf, 0xda77f2],
+          crystal: { color: 0x9be7ff, emissive: 0x1fb6ff },
+          coreLight: 0x4fd1ff,
+          flora: 'palm', plants: 4, bushes: 12, ferns: 14, boulders: 5,
+          landmark: 'bigTree', decor: 'flowers', decorCount: 12,
+          water: 'pond', pondAngle: 0.6, waterColor: 0x4fc3f7, waterHex: '#5ccaf5',
+          relief: 0.13, ambient: 'firefly', ambientColor: 0xfff59d, butterfly: 0xffd166,
+        },
+        canyon: {
+          name: 'Каньон',
+          earth: 0xb5713c, rockA: 0xa4623a, rockB: 0x86492c, rockC: 0x63331f,
+          grass: 0xd9a85c, grassDark: 0xc08f47,
+          trunk: 0x7a4a2c, palmTrunk: 0x8d5a34, vine: 0x8a5a2e, boulder: 0xa8845c,
+          leaves: [0x9a8b3a, 0xb5a044, 0x7f7a33],
+          canopy: [0x9a8b3a, 0x7f7a33, 0xb5a044],
+          flowers: [0xff7a45, 0xffc45c],
+          crystal: { color: 0xffc27a, emissive: 0xff8a2a },
+          coreLight: 0xffa552,
+          flora: 'spire', plants: 4, bushes: 4, ferns: 0, boulders: 8,
+          landmark: 'stoneArch', decor: 'pebbles', decorCount: 14,
+          water: null, pondAngle: 0.9, waterColor: 0xd9a85c, waterHex: '#d9a85c',
+          relief: 0.3, ambient: 'dust', ambientColor: 0xffe0a8, butterfly: 0xffb703,
+        },
+        pine: {
+          name: 'Хвойный',
+          earth: 0x5d6b52, rockA: 0x74808a, rockB: 0x5a6570, rockC: 0x414b55,
+          grass: 0x6f9a63, grassDark: 0x527a4c,
+          trunk: 0x5a4534, palmTrunk: 0x6b5540, vine: 0x4a6b3a, boulder: 0x9aa8b2,
+          leaves: [0x3f6b4a, 0x4d7f55, 0x2f5a3f],
+          canopy: [0x2f5a3f, 0x3d6b48, 0x27503a],
+          flowers: [0xdff0ff, 0xb8d8ff],
+          crystal: { color: 0xd8f2ff, emissive: 0x7fc9ff },
+          coreLight: 0x9fe0ff,
+          flora: 'conifer', plants: 6, bushes: 5, ferns: 8, boulders: 4,
+          landmark: 'signpost', decor: 'iceShards', decorCount: 12,
+          water: null, pondAngle: 0.4, waterColor: 0xbfe8ff, waterHex: '#bfe8ff',
+          relief: 0.24, ambient: 'snow', ambientColor: 0xffffff, butterfly: 0xa0e7ff,
+        },
+        crystal: {
+          name: 'Аметистовый',
+          earth: 0x4a3f63, rockA: 0x635580, rockB: 0x4e4370, rockC: 0x352c4d,
+          grass: 0x6d5a9e, grassDark: 0x544583,
+          trunk: 0x5a4a6e, palmTrunk: 0x6b5a80, vine: 0x7a5aa0, boulder: 0x8a7fb0,
+          leaves: [0x8a5fd0, 0xa07ae0, 0x6f48b0],
+          canopy: [0x8a5fd0, 0x6f48b0, 0xa07ae0],
+          flowers: [0xff8af0, 0xc07aff, 0x7fe8ff],
+          crystal: { color: 0xc9a3ff, emissive: 0x9a4dff },
+          coreLight: 0xb266ff,
+          flora: 'crystal', plants: 5, bushes: 3, ferns: 0, boulders: 3,
+          landmark: 'crystalArch', decor: 'crystalShards', decorCount: 12,
+          water: 'pool', pondAngle: 1.2, waterColor: 0xb98cff, waterHex: '#c9a3ff',
+          relief: 0.2, ambient: 'motes', ambientColor: 0xd9b8ff, butterfly: 0xc9a3ff,
+        },
+        autumn: {
+          name: 'Осенний',
+          earth: 0x6b4a33, rockA: 0x7d6250, rockB: 0x5f4a3c, rockC: 0x453529,
+          grass: 0x9c8f45, grassDark: 0x7d7038,
+          trunk: 0x5f4632, palmTrunk: 0x7a5c40, vine: 0x6b5a2e, boulder: 0x9a8d7a,
+          leaves: [0xe07b26, 0xd94f2b, 0xf2b134, 0xb8571f],
+          canopy: [0xe07b26, 0xd94f2b, 0xf2b134, 0xc4661f],
+          flowers: [0xffd166, 0xff8f5e],
+          crystal: { color: 0xffcf8a, emissive: 0xff9a3c },
+          coreLight: 0xffb066,
+          flora: 'maple', plants: 6, bushes: 6, ferns: 6, boulders: 4,
+          landmark: 'fallenLog', decor: 'mushrooms', decorCount: 14,
+          water: null, pondAngle: 1.7, waterColor: 0xc98f43, waterHex: '#c98f43',
+          relief: 0.16, ambient: 'leaves', ambientColor: 0xe08a34, butterfly: 0xff9f1c,
+        },
+        volcanic: {
+          name: 'Вулканический',
+          earth: 0x3b3038, rockA: 0x51424a, rockB: 0x3a2f36, rockC: 0x241d23,
+          grass: 0x6b4a4a, grassDark: 0x4f3737,
+          trunk: 0x3a2f2a, palmTrunk: 0x4a3b34, vine: 0x5a3a2a, boulder: 0x6b5f63,
+          leaves: [0x7a3a2a, 0x8f4a2a, 0x5a2f24],
+          canopy: [0x7a3a2a, 0x5a2f24, 0x8f4a2a],
+          flowers: [0xff7a2a, 0xffb066],
+          crystal: { color: 0xffb066, emissive: 0xff5a12 },
+          coreLight: 0xff7a2a,
+          flora: 'obsidian', plants: 5, bushes: 2, ferns: 0, boulders: 6,
+          landmark: 'crater', decor: 'lavaCracks', decorCount: 12,
+          water: 'lava', pondAngle: 0.2, waterColor: 0xff6a1a, waterHex: '#ff7a18',
+          relief: 0.3, ambient: 'embers', ambientColor: 0xff8a3c, butterfly: null,
+        },
+        meadow: {
+          name: 'Луговой',
+          earth: 0x7d6a45, rockA: 0x9a8b70, rockB: 0x7d7059, rockC: 0x5f5443,
+          grass: 0x7fc94a, grassDark: 0x5fa838,
+          trunk: 0x8a6b4a, palmTrunk: 0x9c7d55, vine: 0x4a8f3a, boulder: 0xa8a89a,
+          leaves: [0x86d150, 0x6bbc3f, 0x9ade5c],
+          canopy: [0x86d150, 0x6bbc3f, 0x9ade5c],
+          flowers: [0xffe066, 0xff9ecd, 0xffffff, 0xc4a0ff],
+          crystal: { color: 0xd8fff0, emissive: 0x6fe0b0 },
+          coreLight: 0x9fe8c0,
+          flora: 'maple', plants: 3, bushes: 4, ferns: 12, boulders: 2,
+          landmark: 'windmill', decor: 'grassTufts', decorCount: 16,
+          water: 'pool', pondAngle: 2.4, waterColor: 0x7fd8e8, waterHex: '#7fd8e8',
+          relief: 0.1, ambient: 'pollen', ambientColor: 0xfff3bf, butterfly: 0xffffff,
+        },
+        sunrise: {
+          name: 'Рассветный',
+          earth: 0x6b4f3a, rockA: 0x8f7a5c, rockB: 0x6e5a44, rockC: 0x4d3e2f,
+          grass: 0xd8c05a, grassDark: 0xb89f45,
+          trunk: 0x7a5c40, palmTrunk: 0x8d6b4a, vine: 0x8a7a3a, boulder: 0xb5a888,
+          leaves: [0xf2b134, 0xe08b2c, 0xf7d774, 0xc97a26],
+          canopy: [0xf2b134, 0xe08b2c, 0xf7d774, 0xc97a26],
+          flowers: [0xfff0b0, 0xffb066, 0xffffff],
+          crystal: { color: 0xffe0a0, emissive: 0xffb030 },
+          coreLight: 0xffc46a,
+          flora: 'maple', plants: 4, bushes: 4, ferns: 8, boulders: 3,
+          landmark: 'crystalArch', decor: 'flowers', decorCount: 14,
+          water: 'pool', pondAngle: 1.9, waterColor: 0xffd08a, waterHex: '#ffd08a',
+          relief: 0.18, ambient: 'pollen', ambientColor: 0xffe8a8, butterfly: 0xffd166,
+        },
+      };
+
+      function makePalette(T) {
+        return {
+          earth: flat(T.earth), rockA: flat(T.rockA), rockB: flat(T.rockB), rockC: flat(T.rockC),
+          grass: flat(T.grass, { side: THREE.DoubleSide }), grassDark: flat(T.grassDark),
+          trunk: flat(T.trunk), palmTrunk: flat(T.palmTrunk), vine: flat(T.vine), boulder: flat(T.boulder),
+          crystal: flat(T.crystal.color, { emissive: T.crystal.emissive, emissiveIntensity: 1.5, roughness: 0.3 }),
+          leaves: T.leaves.map((c) => flat(c, { side: THREE.DoubleSide })),
+          canopy: T.canopy.map((c) => flat(c)),
+          flowers: T.flowers.map((c) => flat(c, { emissive: c, emissiveIntensity: 0.25 })),
+          // Дорожка лежит на траве: сдвиг полигона убирает мерцание на стыке
+          path: flat(T.earth, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+          water: flat(T.waterColor, {
+            roughness: T.water === 'lava' ? 0.55 : 0.12,
+            metalness: 0.1,
+            transparent: true,
+            opacity: T.water === 'lava' ? 0.95 : 0.88,
+            flatShading: false,
+            emissive: T.water === 'lava' ? 0xff5410 : 0x000000,
+            emissiveIntensity: T.water === 'lava' ? 1.2 : 0,
+          }),
+        };
+      }
+
+      // =====================================================================
+      // 7. ФАБРИКА ОСТРОВА
+      //    Остров строится в своей системе координат при единичном размере;
+      //    масштаб и место задаёт группа, поэтому геометрия одна на всех.
+      // =====================================================================
+      const archipelago = new THREE.Group();
+      scene.add(archipelago);
+      const groundMeshes = [];           // все поверхности, по которым едет персонаж
+      const surfaceOwner = new Map();    // поверхность -> остров (или null для моста)
+
+      // Занятые места под посадки; третье число — высота земли в этой точке
+      function spot(ctx, rMin, rMax, gap) {
+        const { rng, rockR } = ctx;
+        for (let k = 0; k < 60; k++) {
+          const a = rng.rr(0, TAU), r = rng.rr(rMin, rMax);
+          if (r > rockR(0, a) * 0.85) continue;
+          const x = Math.cos(a) * r, z = Math.sin(a) * r;
+          if (ctx.taken.every(([tx, tz, tr]) => Math.hypot(x - tx, z - tz) > tr + gap)) {
+            ctx.taken.push([x, z, gap]);
+            return [x, z, ctx.heightAt(x, z)];
+          }
+        }
+        return null;
+      }
+
+      function palm(ctx, a, height, lean) {
+        const { rng, P, rockR, group } = ctx;
+        const r = rockR(0, a) * 0.72;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        ctx.taken.push([x, z, 0.3]);
+        const g = new THREE.Group();
+        g.position.set(x, ctx.heightAt(x, z) - 0.05, z);
+        g.rotation.y = Math.atan2(-z, x); // наклон наружу, от центра острова
+        const segs = 7, segH = height / segs;
+        let px = 0, py = 0;
+        for (let i = 0; i < segs; i++) {
+          const t = i / segs, ang = lean * (t + 0.5 / segs);
+          const m = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.12 - t * 0.04, 0.15 - t * 0.04, segH * 1.1, 7), P.palmTrunk));
+          m.position.set(px + (Math.sin(ang) * segH) / 2, py + (Math.cos(ang) * segH) / 2, 0);
+          m.rotation.z = -ang;
+          px += Math.sin(ang) * segH;
+          py += Math.cos(ang) * segH;
+          g.add(m);
+        }
+        const crown = new THREE.Group();
+        crown.position.set(px, py, 0);
+        const geo = height > 2.4 ? leafGeos.frond : leafGeos.frondS;
+        for (let i = 0; i < 9; i++) {
+          const pivot = new THREE.Group();
+          pivot.rotation.y = (i / 9) * TAU + rng.rr(-0.15, 0.15);
+          const leaf = reg(new THREE.Mesh(geo, rng.pick(P.leaves)));
+          leaf.rotation.z = rng.rr(0.1, 0.55);
+          pivot.add(leaf);
+          crown.add(pivot);
+        }
+        for (let i = 0; i < 3; i++) {
+          const c = reg(new THREE.Mesh(coconutGeo, M.coconut));
+          c.position.set(Math.cos((i / 3) * TAU) * 0.12, -0.1, Math.sin((i / 3) * TAU) * 0.12);
+          crown.add(c);
+        }
+        g.add(crown);
+        ctx.sway.push({ obj: crown, ph: rng.rr(0, 6), amp: 0.06 });
+        group.add(g);
+        explodable(g, outward(x, z, 2.3, rng.rr(2.0, 3.0)), rng.rr(0.5, 1));
+      }
+
+      function conifer(ctx, a, height) {
+        const { rng, P, rockR, group } = ctx;
+        const r = rockR(0, a) * 0.72;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        ctx.taken.push([x, z, 0.3]);
+        const g = new THREE.Group();
+        g.position.set(x, ctx.heightAt(x, z) - 0.05, z);
+        g.rotation.y = rng.rr(0, TAU);
+        const trunk = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, height * 0.42, 7), P.trunk));
+        trunk.position.y = height * 0.2;
+        g.add(trunk);
+
+        // Качается только крона: ствол стоит на месте
+        const crown = new THREE.Group();
+        crown.position.y = height * 0.26;
+        const tiers = 4;
+        for (let i = 0; i < tiers; i++) {
+          const t = i / (tiers - 1);
+          const cone = reg(new THREE.Mesh(new THREE.ConeGeometry(height * (0.3 - t * 0.17), height * 0.36, 8), rng.pick(P.canopy)));
+          cone.position.y = height * t * 0.23;
+          cone.rotation.y = rng.rr(0, TAU);
+          crown.add(cone);
+        }
+        g.add(crown);
+        ctx.sway.push({ obj: crown, ph: rng.rr(0, 6), amp: 0.018 });
+        group.add(g);
+        explodable(g, outward(x, z, 2.3, rng.rr(2.0, 3.0)), rng.rr(0.5, 1));
+      }
+
+      function spire(ctx, a, height) {
+        const { rng, P, rockR, group } = ctx;
+        const r = rockR(0, a) * 0.72;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        ctx.taken.push([x, z, 0.3]);
+        const g = new THREE.Group();
+        g.position.set(x, ctx.heightAt(x, z) - 0.05, z);
+        const base = reg(new THREE.Mesh(new THREE.ConeGeometry(height * 0.3, height, 6), P.rockB));
+        base.position.y = height * 0.5;
+        base.rotation.y = rng.rr(0, TAU);
+        g.add(base);
+        const cap = reg(new THREE.Mesh(blob(rng, height * 0.14, 0, 0.5, 1.5), P.rockA));
+        cap.position.y = height;
+        g.add(cap);
+        group.add(g);
+        explodable(g, outward(x, z, 2.3, rng.rr(1.6, 2.6)), rng.rr(0.5, 1));
+      }
+
+      function crystalCluster(ctx, a, height) {
+        const { rng, P, rockR, group } = ctx;
+        const r = rockR(0, a) * 0.72;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        ctx.taken.push([x, z, 0.3]);
+        const g = new THREE.Group();
+        g.position.set(x, ctx.heightAt(x, z) - 0.05, z);
+        for (let i = 0; i < 5; i++) {
+          const h = height * (i === 0 ? 1 : rng.rr(0.35, 0.7));
+          const c = reg(new THREE.Mesh(new THREE.ConeGeometry(rng.rr(0.1, 0.2), h, 5), P.crystal));
+          const aa = rng.rr(0, TAU), d = i === 0 ? 0 : rng.rr(0.1, 0.32);
+          c.position.set(Math.cos(aa) * d, h * 0.45, Math.sin(aa) * d);
+          c.rotation.set(rng.rr(-0.25, 0.25), rng.rr(0, TAU), rng.rr(-0.25, 0.25));
+          g.add(c);
+        }
+        group.add(g);
+        explodable(g, outward(x, z, 2.3, rng.rr(1.6, 2.6)), rng.rr(0.5, 1));
+      }
+
+      // Лиственное дерево: ствол с изгибом и шапка из комков
+      function maple(ctx, a, height) {
+        const { rng, P, rockR, group } = ctx;
+        const r = rockR(0, a) * 0.72;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        ctx.taken.push([x, z, 0.35]);
+        const g = new THREE.Group();
+        g.position.set(x, ctx.heightAt(x, z) - 0.05, z);
+        g.rotation.y = rng.rr(0, TAU);
+
+        const tg = new THREE.CylinderGeometry(height * 0.05, height * 0.08, height * 0.6, 7, 3);
+        const p = tg.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const y = p.getY(i);
+          p.setX(i, p.getX(i) + Math.sin(y * 2.4 + a) * 0.035);
+        }
+        tg.computeVertexNormals();
+        const trunk = reg(new THREE.Mesh(tg, P.trunk));
+        trunk.position.y = height * 0.3;
+        g.add(trunk);
+
+        const crown = new THREE.Group();
+        crown.position.y = height * 0.66;
+        for (let i = 0; i < 5; i++) {
+          const aa = (i / 5) * TAU, dr = i === 0 ? 0 : rng.rr(0.16, 0.3) * height;
+          const b = reg(new THREE.Mesh(
+            blob(rng, i === 0 ? height * 0.3 : rng.rr(0.17, 0.25) * height, 1, 0.42, 0.82),
+            rng.pick(P.canopy)
+          ), 'detail');
+          b.position.set(Math.cos(aa) * dr, i === 0 ? height * 0.1 : rng.rr(-0.04, 0.1) * height, Math.sin(aa) * dr);
+          crown.add(b);
+        }
+        g.add(crown);
+        ctx.sway.push({ obj: crown, ph: rng.rr(0, 6), amp: 0.03 });
+        group.add(g);
+        explodable(g, outward(x, z, 2.3, rng.rr(2.0, 3.0)), rng.rr(0.5, 1));
+        ctx.solid(x, z, 0.16, height * 0.5);
+      }
+
+      // Обсидиановый шип — «растительность» вулканического острова
+      function obsidian(ctx, a, height) {
+        const { rng, P, rockR, group } = ctx;
+        const r = rockR(0, a) * 0.72;
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        ctx.taken.push([x, z, 0.32]);
+        const g = new THREE.Group();
+        g.position.set(x, ctx.heightAt(x, z) - 0.05, z);
+        g.rotation.y = rng.rr(0, TAU);
+        const n = 3 + Math.floor(rng.next() * 2);
+        for (let i = 0; i < n; i++) {
+          const h = height * (i === 0 ? 1 : rng.rr(0.4, 0.72));
+          const shard = reg(new THREE.Mesh(new THREE.ConeGeometry(height * rng.rr(0.07, 0.12), h, 4), P.rockC));
+          const aa = rng.rr(0, TAU), d = i === 0 ? 0 : rng.rr(0.1, 0.28);
+          shard.position.set(Math.cos(aa) * d, h * 0.42, Math.sin(aa) * d);
+          shard.rotation.set(rng.rr(-0.22, 0.22), rng.rr(0, TAU), rng.rr(-0.22, 0.22));
+          g.add(shard);
+          if (i < 2) {
+            const glow = reg(new THREE.Mesh(new THREE.ConeGeometry(height * 0.05, h * 0.5, 4), ctx.P.water), 'detail');
+            glow.position.set(shard.position.x * 0.7, h * 0.3, shard.position.z * 0.7);
+            glow.rotation.copy(shard.rotation);
+            g.add(glow);
+          }
+        }
+        group.add(g);
+        explodable(g, outward(x, z, 2.3, rng.rr(1.8, 2.8)), rng.rr(0.5, 1));
+        ctx.solid(x, z, 0.2, height * 0.6);
+      }
+
+      const FLORA = { palm, conifer, spire, crystal: crystalCluster, maple, obsidian };
+
+      // =====================================================================
+      // 7.1 ДОСТОПРИМЕЧАТЕЛЬНОСТИ: по одной на остров
+      // =====================================================================
+      function landmarkBigTree(ctx) {
+        const { rng, P, group, moundAt } = ctx;
+        const tx = moundAt[0], tz = moundAt[1], ty = ctx.moundTop();
+        const tg = new THREE.CylinderGeometry(0.2, 0.36, 2.3, 8, 5);
+        const p = tg.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const y = p.getY(i) + 1.15;
+          p.setX(i, p.getX(i) + Math.sin(y * 1.3) * 0.12);
+          p.setZ(i, p.getZ(i) + Math.cos(y * 1.1) * 0.08 - 0.08);
+        }
+        tg.computeVertexNormals();
+        const trunk = reg(new THREE.Mesh(tg, P.trunk));
+        trunk.position.set(tx, ty + 1.1, tz);
+        group.add(trunk);
+        explodable(trunk, [-1.2, 1.9, -0.7], 0.6);
+        ctx.solid(tx, tz, 0.34, 2.4);
+
+        const canopy = new THREE.Group();
+        canopy.position.set(tx + 0.1, ty + 2.5, tz);
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 6) * TAU, r = i === 0 ? 0 : rng.rr(0.6, 0.95);
+          const b = reg(new THREE.Mesh(blob(rng, i === 0 ? 1.05 : rng.rr(0.6, 0.85), 1, 0.45, 0.8), rng.pick(P.canopy)));
+          b.position.set(Math.cos(a) * r, i === 0 ? 0.35 : rng.rr(-0.15, 0.2), Math.sin(a) * r);
+          canopy.add(b);
+        }
+        for (let i = 0; i < 8; i++) {
+          const a = rng.rr(0, TAU), r = rng.rr(0.5, 1.25), len = rng.rr(0.8, 1.7);
+          const x = Math.cos(a) * r, z = Math.sin(a) * r;
+          const curve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(x, -0.15, z),
+            new THREE.Vector3(x + rng.rr(-0.08, 0.08), -0.15 - len * 0.5, z + rng.rr(-0.08, 0.08)),
+            new THREE.Vector3(x + rng.rr(-0.12, 0.12), -0.15 - len, z + rng.rr(-0.12, 0.12)),
+          ]);
+          canopy.add(reg(new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.022, 5), P.vine), 'detail'));
+        }
+        group.add(canopy);
+        ctx.sway.push({ obj: canopy, ph: 1, amp: 0.022 });
+        explodable(canopy, [-1.7, 3.7, -1.0], 0.9);
+      }
+
+      // Арка из двух опор и полукольца: каменная и кристальная
+      function arch(ctx, mat, pillarMat, span, rise) {
+        const { rng, group, moundAt } = ctx;
+        const g = new THREE.Group();
+        g.position.set(moundAt[0], ctx.moundTop(), moundAt[1]);
+        g.rotation.y = rng.rr(0, TAU);
+        const archMesh = reg(new THREE.Mesh(new THREE.TorusGeometry(span, 0.15, 6, 16, Math.PI), mat));
+        archMesh.position.y = rise;
+        g.add(archMesh);
+        for (const s of [-1, 1]) {
+          const pillar = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, rise, 6), pillarMat));
+          pillar.position.set(s * span, rise / 2, 0);
+          g.add(pillar);
+          ctx.solid(moundAt[0] + Math.cos(g.rotation.y) * s * span, moundAt[1] - Math.sin(g.rotation.y) * s * span, 0.2, rise);
+        }
+        const chunk = reg(new THREE.Mesh(blob(rng, 0.26, 0, 0.5, 0.8), pillarMat));
+        chunk.position.set(span * 0.7, 0.12, span * 0.8);
+        g.add(chunk);
+        group.add(g);
+        explodable(g, [0.5, 2.6, 0.6], 0.7);
+      }
+      const landmarkStoneArch = (ctx) => arch(ctx, ctx.P.rockB, ctx.P.rockA, 0.85, 0.8);
+      const landmarkCrystalArch = (ctx) => arch(ctx, ctx.P.crystal, ctx.P.crystal, 0.8, 0.9);
+
+      // Кратер: каменный венец и светящаяся чаша
+      function landmarkCrater(ctx) {
+        const { rng, P, group, moundAt } = ctx;
+        const g = new THREE.Group();
+        g.position.set(moundAt[0], ctx.moundTop(), moundAt[1]);
+        const rim = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.28, 0.55, 14, 1, true), P.rockB));
+        rim.position.y = 0.26;
+        g.add(rim);
+        const bowl = reg(new THREE.Mesh(new THREE.CircleGeometry(0.9, 14), P.water), 'fx');
+        bowl.rotation.x = -Math.PI / 2;
+        bowl.position.y = 0.33;
+        g.add(bowl);
+        for (let i = 0; i < 6; i++) {
+          const aa = (i / 6) * TAU + rng.rr(-0.2, 0.2);
+          const shard = reg(new THREE.Mesh(new THREE.ConeGeometry(rng.rr(0.09, 0.16), rng.rr(0.4, 0.85), 4), P.rockC));
+          shard.position.set(Math.cos(aa) * 1.3, 0.2, Math.sin(aa) * 1.3);
+          shard.rotation.set(rng.rr(-0.3, 0.3), rng.rr(0, TAU), rng.rr(-0.3, 0.3));
+          g.add(shard);
+        }
+        group.add(g);
+        explodable(g, [0, 1.5, 0], 0.6);
+        animators.push((t) => {
+          bowl.material.emissiveIntensity = 1.1 + Math.sin(t * 1.7) * 0.25;
+        });
+        ctx.solid(moundAt[0], moundAt[1], 1.15, 0.6);
+      }
+
+      // Поваленное бревно с грибами и срезом
+      function landmarkFallenLog(ctx) {
+        const { rng, P, group, moundAt } = ctx;
+        const g = new THREE.Group();
+        g.position.set(moundAt[0], ctx.moundTop() + 0.26, moundAt[1]);
+        g.rotation.y = rng.rr(0, TAU);
+        const log = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.29, 1.9, 10), P.trunk));
+        log.rotation.z = Math.PI / 2;
+        g.add(log);
+        for (const s of [-1, 1]) {
+          const cut = reg(new THREE.Mesh(new THREE.CircleGeometry(0.25, 10), P.grassDark), 'detail');
+          cut.position.x = s * 0.95;
+          cut.rotation.y = (s * Math.PI) / 2;
+          g.add(cut);
+        }
+        for (let i = 0; i < 5; i++) {
+          const cap = reg(new THREE.Mesh(new THREE.SphereGeometry(rng.rr(0.05, 0.09), 7, 5, 0, TAU, 0, Math.PI / 2), rng.pick(P.flowers)), 'detail');
+          cap.position.set(rng.rr(-0.7, 0.7), 0.24, rng.rr(-0.1, 0.1));
+          g.add(cap);
+        }
+        group.add(g);
+        explodable(g, [0.7, 1.3, 0.5], 0.7);
+        ctx.solid(moundAt[0], moundAt[1], 0.85, 0.5);
+      }
+
+      // Столб с указателями на соседние острова
+      function landmarkSignpost(ctx) {
+        const { rng, P, group, moundAt } = ctx;
+        const g = new THREE.Group();
+        g.position.set(moundAt[0], ctx.moundTop(), moundAt[1]);
+        const post = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.5, 6), P.trunk));
+        post.position.y = 0.75;
+        g.add(post);
+        for (let i = 0; i < 3; i++) {
+          const board = reg(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.05), M.wood), 'detail');
+          const y = 0.75 + i * 0.26;
+          const rot = (i / 3) * TAU + rng.rr(-0.3, 0.3);
+          board.position.set(Math.cos(rot) * 0.32, y, Math.sin(rot) * 0.32);
+          board.rotation.y = -rot;
+          g.add(board);
+        }
+        const cap = reg(new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.16, 6), P.trunk), 'detail');
+        cap.position.y = 1.58;
+        g.add(cap);
+        group.add(g);
+        explodable(g, [0.4, 1.1, 0.4], 0.8);
+        ctx.solid(moundAt[0], moundAt[1], 0.16, 1.6);
+      }
+
+      // Ветряк: башня, крыша, четыре лопасти
+      function landmarkWindmill(ctx) {
+        const { rng, P, group, moundAt } = ctx;
+        const g = new THREE.Group();
+        g.position.set(moundAt[0], ctx.moundTop(), moundAt[1]);
+        g.rotation.y = rng.rr(0, TAU);
+        const tower = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.5, 1.5, 8), M.wood));
+        tower.position.y = 0.75;
+        g.add(tower);
+        const roof = reg(new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.4, 8), P.trunk));
+        roof.position.y = 1.7;
+        g.add(roof);
+
+        const blades = new THREE.Group();
+        blades.position.set(0, 1.35, 0.42);
+        const hub = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.12, 8), P.trunk), 'detail');
+        hub.rotation.x = Math.PI / 2;
+        blades.add(hub);
+        for (let i = 0; i < 4; i++) {
+          const arm = new THREE.Group();
+          arm.rotation.z = (i / 4) * TAU;
+          const sail = reg(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.03), M.wood), 'detail');
+          sail.position.y = 0.34;
+          arm.add(sail);
+          blades.add(arm);
+        }
+        g.add(blades);
+        group.add(g);
+        explodable(g, [0.3, 1.3, 0.3], 0.7);
+        ctx.solid(moundAt[0], moundAt[1], 0.45, 1.6);
+        animators.push((t) => { blades.rotation.z = t * 0.8; });
+      }
+
+      const LANDMARKS = {
+        bigTree: landmarkBigTree,
+        stoneArch: landmarkStoneArch,
+        crystalArch: landmarkCrystalArch,
+        crater: landmarkCrater,
+        fallenLog: landmarkFallenLog,
+        signpost: landmarkSignpost,
+        windmill: landmarkWindmill,
+      };
+
+      // =====================================================================
+      // 7.2 МЕЛКИЙ ДЕКОР: трава, цветы, камни, грибы, лёд, лавовые трещины
+      // =====================================================================
+      const stemGeo = new THREE.CylinderGeometry(0.012, 0.016, 0.22, 4);
+      const DECOR = {
+        flowers(ctx, [x, z]) {
+          const { rng, P, group } = ctx;
+          const g = new THREE.Group();
+          g.position.set(x, ctx.heightAt(x, z), z);
+          const n = 3 + Math.floor(rng.next() * 3);
+          for (let i = 0; i < n; i++) {
+            const px = rng.rr(-0.2, 0.2), pz = rng.rr(-0.2, 0.2), h = rng.rr(0.1, 0.2);
+            const stem = reg(new THREE.Mesh(stemGeo, P.vine), 'tiny');
+            stem.position.set(px, h / 2, pz);
+            stem.scale.y = h / 0.22;
+            g.add(stem);
+            const f = reg(new THREE.Mesh(flowerGeo, rng.pick(P.flowers)), 'tiny');
+            f.position.set(px, h, pz);
+            f.scale.setScalar(rng.rr(0.8, 1.3));
+            g.add(f);
+          }
+          group.add(g);
+        },
+        grassTufts(ctx, [x, z]) {
+          const { rng, P, group } = ctx;
+          const g = new THREE.Group();
+          g.position.set(x, ctx.heightAt(x, z), z);
+          const n = 4 + Math.floor(rng.next() * 3);
+          for (let i = 0; i < n; i++) {
+            const pivot = new THREE.Group();
+            pivot.rotation.y = rng.rr(0, TAU);
+            const blade = reg(new THREE.Mesh(leafGeos.fern, rng.pick(P.leaves)), 'tiny');
+            blade.rotation.z = rng.rr(0.15, 0.5);
+            blade.scale.setScalar(rng.rr(0.7, 1.2));
+            pivot.add(blade);
+            g.add(pivot);
+          }
+          group.add(g);
+        },
+        pebbles(ctx, [x, z]) {
+          const { rng, P, group } = ctx;
+          const g = new THREE.Group();
+          g.position.set(x, ctx.heightAt(x, z), z);
+          const n = 2 + Math.floor(rng.next() * 3);
+          for (let i = 0; i < n; i++) {
+            const b = reg(new THREE.Mesh(blob(rng, rng.rr(0.06, 0.14), 0, 0.55, 0.6), P.boulder), 'tiny');
+            b.position.set(rng.rr(-0.16, 0.16), 0.03, rng.rr(-0.16, 0.16));
+            g.add(b);
+          }
+          group.add(g);
+        },
+        mushrooms(ctx, [x, z]) {
+          const { rng, P, group } = ctx;
+          const g = new THREE.Group();
+          g.position.set(x, ctx.heightAt(x, z), z);
+          const n = 1 + Math.floor(rng.next() * 3);
+          for (let i = 0; i < n; i++) {
+            const h = rng.rr(0.08, 0.18), r = rng.rr(0.06, 0.11);
+            const stem = reg(new THREE.Mesh(stemGeo, M.cloud), 'tiny');
+            stem.position.set(rng.rr(-0.14, 0.14), h / 2, rng.rr(-0.14, 0.14));
+            stem.scale.set(0.9, h / 0.22, 0.9);
+            g.add(stem);
+            const cap = reg(new THREE.Mesh(new THREE.SphereGeometry(r, 8, 5, 0, TAU, 0, Math.PI / 2), rng.pick(P.canopy)), 'tiny');
+            cap.position.set(stem.position.x, h, stem.position.z);
+            g.add(cap);
+          }
+          group.add(g);
+        },
+        iceShards(ctx, [x, z]) {
+          const { rng, P, group } = ctx;
+          const g = new THREE.Group();
+          g.position.set(x, ctx.heightAt(x, z), z);
+          const n = 2 + Math.floor(rng.next() * 3);
+          for (let i = 0; i < n; i++) {
+            const h = rng.rr(0.14, 0.34);
+            const shard = reg(new THREE.Mesh(new THREE.ConeGeometry(rng.rr(0.03, 0.07), h, 4), P.crystal), 'tiny');
+            shard.position.set(rng.rr(-0.15, 0.15), h / 2, rng.rr(-0.15, 0.15));
+            shard.rotation.set(rng.rr(-0.25, 0.25), rng.rr(0, TAU), rng.rr(-0.25, 0.25));
+            g.add(shard);
+          }
+          group.add(g);
+        },
+        crystalShards(ctx, [x, z]) {
+          const { rng, P, group } = ctx;
+          const g = new THREE.Group();
+          g.position.set(x, ctx.heightAt(x, z), z);
+          const n = 2 + Math.floor(rng.next() * 3);
+          for (let i = 0; i < n; i++) {
+            const h = rng.rr(0.12, 0.3);
+            const shard = reg(new THREE.Mesh(new THREE.ConeGeometry(rng.rr(0.03, 0.06), h, 5), P.crystal), 'tiny');
+            shard.position.set(rng.rr(-0.16, 0.16), h / 2, rng.rr(-0.16, 0.16));
+            shard.rotation.set(rng.rr(-0.3, 0.3), rng.rr(0, TAU), rng.rr(-0.3, 0.3));
+            g.add(shard);
+          }
+          group.add(g);
+        },
+        lavaCracks(ctx, [x, z]) {
+          const { rng, P, group } = ctx;
+          const g = new THREE.Group();
+          g.position.set(x, G + 0.012, z);
+          g.rotation.y = rng.rr(0, TAU);
+          const n = 2 + Math.floor(rng.next() * 2);
+          for (let i = 0; i < n; i++) {
+            const w = rng.rr(0.5, 1.2);
+            const crack = reg(new THREE.Mesh(new THREE.PlaneGeometry(w, rng.rr(0.035, 0.07)), P.water), 'tiny');
+            crack.rotation.x = -Math.PI / 2;
+            crack.rotation.z = rng.rr(-0.6, 0.6);
+            crack.position.set(rng.rr(-0.2, 0.2), 0, rng.rr(-0.2, 0.2));
+            g.add(crack);
+          }
+          group.add(g);
+        },
+      };
+
+      // =====================================================================
+      // 7.3 ВОЗДУХ ОСТРОВА: светлячки, снег, искры, листва, пыльца
+      //     Один механизм на все темы: облако точек с базой и своим движением.
+      // =====================================================================
+      const AMBIENT = {
+        firefly: { n: 40, size: 0.2, additive: true, span: 2.9, low: 0.3, high: 2.6, move: 'drift', speed: 0.9, fall: 0 },
+        snow: { n: 60, size: 0.13, additive: false, span: 3.2, low: 0.4, high: 3.4, move: 'drift', speed: 0.5, fall: 0.5 },
+        embers: { n: 38, size: 0.15, additive: true, span: 2.8, low: 0.2, high: 2.6, move: 'drift', speed: 0.8, fall: -0.55 },
+        leaves: { n: 40, size: 0.17, additive: false, span: 3.0, low: 0.5, high: 3.0, move: 'drift', speed: 0.6, fall: 0.42 },
+        motes: { n: 44, size: 0.12, additive: true, span: 2.8, low: 0.4, high: 2.8, move: 'drift', speed: 0.35, fall: 0.08 },
+        dust: { n: 46, size: 0.11, additive: false, span: 3.1, low: 0.2, high: 2.2, move: 'drift', speed: 0.45, fall: 0.06 },
+        pollen: { n: 40, size: 0.12, additive: false, span: 3.0, low: 0.3, high: 2.4, move: 'drift', speed: 0.4, fall: 0.05 },
+      };
+
+      function buildAmbient(ctx, T) {
+        const cfg = AMBIENT[T.ambient];
+        if (!cfg) return;
+        const { rng, group } = ctx;
+        const base = new Float32Array(cfg.n * 3), pos = new Float32Array(cfg.n * 3);
+        for (let i = 0; i < cfg.n; i++) {
+          const a = rng.rr(0, TAU), r = rng.rr(0.15, cfg.span);
+          base.set([Math.cos(a) * r, rng.rr(cfg.low, cfg.high), Math.sin(a) * r], i * 3);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        group.add(reg(new THREE.Points(geo, new THREE.PointsMaterial({
+          color: T.ambientColor,
+          map: dotTex,
+          size: cfg.size,
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+          blending: cfg.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+        })), 'fx'));
+
+        const top = cfg.high, bottom = cfg.low;
+        animators.push((t, dt) => {
+          for (let i = 0; i < cfg.n; i++) {
+            const j = i * 3;
+            let y = base[j + 1] + (cfg.fall ? -cfg.fall * t : 0);
+            // Падающие и всплывающие частицы заворачиваются в тот же слой по высоте
+            if (cfg.fall) y = bottom + (((y - bottom) % (top - bottom)) + (top - bottom)) % (top - bottom);
+            pos[j] = base[j] + Math.sin(t * cfg.speed + i) * 0.32;
+            pos[j + 1] = y + Math.sin(t * cfg.speed * 1.3 + i * 1.7) * 0.1;
+            pos[j + 2] = base[j + 2] + Math.cos(t * cfg.speed * 0.8 + i * 0.9) * 0.32;
+          }
+          geo.attributes.position.needsUpdate = true;
+        });
+      }
+
+      // Место под подбираемый предмет: сначала обычный поиск свободного пятна,
+      // затем — запасной проход по углам в обход стволов. Иначе на тесном
+      // острове предмет просто не рождается.
+      function freeSpot(ctx, rMin, rMax, gap) {
+        const s = spot(ctx, rMin, rMax, gap);
+        if (s) return s;
+        const { rng, rockR } = ctx;
+        for (let k = 0; k < 60; k++) {
+          const a = rng.rr(0, TAU), r = rng.rr(rMin, rMax);
+          if (r > rockR(0, a) * 0.78) continue;
+          const x = Math.cos(a) * r, z = Math.sin(a) * r;
+          if (!ctx.rec.colliders.every((c) => Math.hypot(x - c.x, z - c.z) > c.r + 0.45)) continue;
+          ctx.taken.push([x, z, gap * 0.5]);
+          return [x, z, ctx.heightAt(x, z)];
+        }
+        return null;
+      }
+
+      // Плоды острова: цель путешествия между островами
+      const fruits = [];
+      function spawnFruits(ctx) {
+        const { rng, group } = ctx;
+        for (let i = 0; i < 3; i++) {
+          const s = freeSpot(ctx, 0.55, 2.4, 0.34);
+          if (!s) continue;
+          const g = new THREE.Group();
+          g.position.set(s[0], s[2] + 0.42, s[1]);
+          g.add(reg(new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 0), M.fruit), 'fx'));
+          g.add(reg(new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), M.fruitHalo), 'fx'));
+          const leaflet = reg(new THREE.Mesh(makeLeaf(0.16, 0.07, 0.2), M.leafFresh), 'fx');
+          leaflet.position.set(0.03, 0.17, 0);
+          leaflet.rotation.set(-0.5, 0.4, 0.9);
+          g.add(leaflet);
+          (ctx.turf || group).add(g); // turf стоит в нуле острова: локальные координаты те же
+          fruits.push({ g, base: g.position.y, phase: rng.rr(0, TAU), taken: false, id: `${ctx.rec.id}:f${i}` });
+        }
+      }
+
+      // Перья висят выше шара: до них можно достать только прыжком
+      const feathers = [];
+      function spawnFeathers(ctx) {
+        const { rng, group } = ctx;
+        for (let i = 0; i < 2; i++) {
+          const s = freeSpot(ctx, 0.8, 2.2, 0.4);
+          if (!s) continue;
+          const g = new THREE.Group();
+          g.position.set(s[0], s[2] + 1.28, s[1]);
+          const pl = reg(new THREE.Mesh(makeLeaf(0.44, 0.17, 0.25), M.feather), 'fx');
+          pl.rotation.set(-0.4, 0, 0.5);
+          g.add(pl);
+          const halo = reg(new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), M.fruitHalo), 'fx');
+          g.add(halo);
+          (ctx.turf || group).add(g);
+          feathers.push({ g, base: g.position.y, phase: rng.rr(0, TAU), taken: false, id: `${ctx.rec.id}:p${i}` });
+        }
+      }
+
+      function buildIsland(spec) {
+        const T = THEMES[spec.theme];
+        const rng = makeRand(spec.seed);
+        const rockR = makeRockR(spec.seed);
+        const group = new THREE.Group();
+        group.position.fromArray(spec.pos);
+        group.scale.setScalar(spec.scale);
+        archipelago.add(group);
+
+        const P = makePalette(T);
+        const rec = {
+          id: spec.id, name: T.name, group, rockR, P, scale: spec.scale,
+          pos: new THREE.Vector3().fromArray(spec.pos),
+          moundAt: [-0.9, -0.5], // холм и достопримечательность — одна точка на всех
+        };
+        const ctx = { rng, P, rockR, group, rec, T, taken: [], sway: [], moundAt: rec.moundAt };
+        const walkable = (mesh) => {
+          groundMeshes.push(mesh);
+          surfaceOwner.set(mesh, rec);
+          return mesh;
+        };
+
+        // Рельеф верхней площадки: одно высотное поле на геометрию и на посадки,
+        // поэтому ноги персонажа и корни растений всегда на одной поверхности.
+        const reliefA = (spec.seed % 31) * 0.37, reliefB = (spec.seed % 19) * 0.53;
+        const rimR = (a) => rockR(0, a) * 1.08 + 0.1;
+        const bump = (a, f) =>
+          T.relief * (fbm(Math.cos(a) * 1.8 + reliefA, f * 1.4, Math.sin(a) * 1.8 + reliefB) - 0.5) * 2 * (1 - f * f * f);
+        ctx.heightAt = (x, z) => {
+          const a = Math.atan2(z, x);
+          return G + bump(a, Math.hypot(x, z) / rimR(a));
+        };
+        ctx.moundTop = () => ctx.heightAt(ctx.moundAt[0], ctx.moundAt[1]) + 0.3;
+        rec.colliders = [];
+        // Цилиндр-препятствие в системе острова: стволы, шипы, валуны, опоры
+        ctx.solid = (x, z, r, h) => {
+          if (h < 0.62) return; // низкие камни шар перекатывает, а не упирается в них
+          rec.colliders.push({ x, z, r, top: ctx.heightAt(x, z) + h });
+        };
+        rec.heightAt = (x, z) => ctx.heightAt(x, z);
+
+        // --- скала слоями -------------------------------------------------
+        const layers = [
+          [0, -0.5, P.earth, -0.7, 0.3],
+          [-0.5, -1.7, P.rockA, -1.9, 0.2],
+          [-1.7, -2.9, P.rockB, -3.2, 0.1],
+          [-2.9, -DEPTH, P.rockC, -4.6, 0.0],
+        ].map(([y0, y1, mat, dy, delay]) => {
+          const m = reg(rockLayer(rockR, y0, y1, mat));
+          group.add(m);
+          explodable(m, [0, dy, 0], delay);
+          return m;
+        });
+
+        // Кристаллы в боках скалы — едут вместе со своим слоем
+        for (let i = 0; i < 7; i++) {
+          const layer = layers[1 + (i % 3)];
+          const a = rng.rr(0, TAU);
+          const gy = layer.position.y + rng.rr(-0.35, 0.35);
+          const r = rockR(gy, a) * 0.9;
+          const c = reg(new THREE.Mesh(new THREE.ConeGeometry(rng.rr(0.07, 0.13), rng.rr(0.4, 0.75), 5), P.crystal));
+          c.position.set(Math.cos(a) * r, gy - layer.position.y, Math.sin(a) * r);
+          c.quaternion.setFromUnitVectors(UP, new THREE.Vector3(Math.cos(a), rng.rr(-0.6, 0.1), Math.sin(a)).normalize());
+          layer.add(c);
+        }
+
+        // Сердце острова: гроздь кристаллов под остриём, от неё свет на днище
+        const core = new THREE.Group();
+        core.position.y = -DEPTH - 0.1;
+        for (let i = 0; i < 7; i++) {
+          const h = i === 0 ? 1.5 : rng.rr(0.5, 1.1);
+          const c = reg(new THREE.Mesh(new THREE.ConeGeometry(i === 0 ? 0.26 : rng.rr(0.1, 0.18), h, 5), P.crystal));
+          const a = (i / 6) * TAU;
+          const tilt = i === 0 ? 0 : rng.rr(0.35, 0.8);
+          c.rotation.set(Math.PI + Math.cos(a) * tilt, 0, Math.sin(a) * tilt);
+          c.position.set(i === 0 ? 0 : Math.sin(a) * 0.22, -h * 0.4 + 0.3, i === 0 ? 0 : -Math.cos(a) * 0.22);
+          core.add(c);
+        }
+        const coreLight = new THREE.PointLight(T.coreLight, 8, 7, 2);
+        coreLight.position.y = -0.3;
+        core.add(coreLight);
+        group.add(core);
+        explodable(core, [0, -6.2, 0], 0);
+        animators.push((t) => {
+          core.rotation.y = t * 0.3;
+          coreLight.intensity = 8 + Math.sin(t * 2.2) * 2.5;
+          P.crystal.emissiveIntensity = 1.5 + (rec.glowLevel || 0) + Math.sin(t * 2.2) * 0.35;
+        });
+
+        // --- травяная шапка: юбка и волнистая площадка ---------------------
+        // Всё, что стоит на земле (тропа, фонари, плоды, лагерь...), кладётся в turf:
+        // при разборке оно улетает вместе с шапкой, а не висит в воздухе.
+        const turf = new THREE.Group();
+        rec.turf = turf;
+        ctx.turf = turf;
+        {
+          const skirt = new THREE.CylinderGeometry(1, 1, G, 36, 1, true);
+          const p = skirt.attributes.position;
+          for (let i = 0; i < p.count; i++) {
+            const x = p.getX(i), z = p.getZ(i);
+            if (Math.hypot(x, z) < 1e-4) continue;
+            const a = Math.atan2(z, x);
+            const r = rockR(0, a) * (p.getY(i) > 0 ? 1.08 : 1.0) + (p.getY(i) > 0 ? 0.1 : 0.02);
+            p.setX(i, Math.cos(a) * r);
+            p.setZ(i, Math.sin(a) * r);
+          }
+          skirt.computeVertexNormals();
+          const body = reg(new THREE.Mesh(skirt, P.grass));
+          body.position.y = G / 2;
+          turf.add(body);
+
+          const cap = reg(new THREE.Mesh(terrainDisc(rimR, bump), P.grass));
+          cap.position.y = G;
+          turf.add(cap);
+          walkable(cap);
+
+          const mound = reg(new THREE.Mesh(blob(rng, 1.35, 1, 0.3, 0.32), P.grassDark));
+          mound.position.set(ctx.moundAt[0], ctx.heightAt(ctx.moundAt[0], ctx.moundAt[1]), ctx.moundAt[1]);
+          turf.add(mound);
+          walkable(mound);
+
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * TAU + rng.rr(-0.2, 0.2);
+            const r = rockR(0, a) * 1.08 + 0.08;
+            const len = rng.rr(0.7, 2.1);
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            const curve = new THREE.CatmullRomCurve3([
+              new THREE.Vector3(x * 0.96, G * 0.6, z * 0.96),
+              new THREE.Vector3(x * 1.02, -len * 0.35, z * 1.02),
+              new THREE.Vector3(x * 0.95, -len * 0.75, z * 0.95),
+              new THREE.Vector3(x * 0.9 + rng.rr(-0.1, 0.1), -len, z * 0.9 + rng.rr(-0.1, 0.1)),
+            ]);
+            turf.add(reg(new THREE.Mesh(new THREE.TubeGeometry(curve, 10, 0.028, 5), P.vine)));
+          }
+        }
+        group.add(turf);
+        explodable(turf, [0, 0.8, 0], 0.35);
+
+        // --- флора ---------------------------------------------------------
+        ctx.taken.push([ctx.moundAt[0], ctx.moundAt[1], 1.15]);
+        const pondA = T.pondAngle;
+        const pondR = rockR(0, pondA) * 0.45;
+        const pond = [Math.cos(pondA) * pondR, Math.sin(pondA) * pondR];
+        if (T.water) ctx.taken.push([pond[0], pond[1], 0.95]);
+
+        const flora = FLORA[T.flora];
+        for (let i = 0; i < T.plants; i++) {
+          flora(ctx, rng.rr(0, TAU), rng.rr(2.1, 3.3), T.flora === 'palm' ? rng.rr(0.35, 0.7) : 0);
+        }
+
+        // Достопримечательность острова: своя у каждой темы
+        const landmark = LANDMARKS[T.landmark];
+        if (landmark) landmark(ctx);
+
+        // Кусты с широкими листьями, часть — с цветком
+        for (let i = 0; i < T.bushes; i++) {
+          const s = spot(ctx, 0.5, 2.7, 0.33);
+          if (!s) continue;
+          const g = new THREE.Group();
+          g.position.set(s[0], s[2], s[1]);
+          g.scale.setScalar(rng.rr(0.8, 1.35));
+          const n = 6 + Math.floor(rng.next() * 3);
+          for (let k = 0; k < n; k++) {
+            const pivot = new THREE.Group();
+            pivot.rotation.y = (k / n) * TAU + rng.rr(-0.2, 0.2);
+            const leaf = reg(new THREE.Mesh(leafGeos.bush, rng.pick(P.leaves)));
+            leaf.rotation.z = rng.rr(0.55, 1.1);
+            pivot.add(leaf);
+            g.add(pivot);
+          }
+          if (rng.next() < 0.45) {
+            const f = reg(new THREE.Mesh(flowerGeo, rng.pick(P.flowers)));
+            f.castShadow = false; // цветок на кусте — мелочь, тень от него не читается
+            f.position.y = 0.42;
+            g.add(f);
+          }
+          group.add(g);
+          explodable(g, outward(s[0], s[1], 1.7, rng.rr(1.2, 1.9)));
+        }
+
+        // Папоротники — мелочь, живёт на травяной шапке
+        for (let i = 0; i < T.ferns; i++) {
+          const s = spot(ctx, 0.4, 2.9, 0.16);
+          if (!s) continue;
+          const g = new THREE.Group();
+          g.position.set(s[0], s[2], s[1]);
+          g.scale.setScalar(rng.rr(0.8, 1.3));
+          for (let k = 0; k < 7; k++) {
+            const pivot = new THREE.Group();
+            pivot.rotation.y = (k / 7) * TAU + rng.rr(-0.2, 0.2);
+            const leaf = reg(new THREE.Mesh(leafGeos.fern, rng.pick(P.leaves)));
+            leaf.castShadow = false; // папоротник — мелочь у земли
+            leaf.rotation.z = rng.rr(0.3, 0.75);
+            pivot.add(leaf);
+            g.add(pivot);
+          }
+          turf.add(g);
+        }
+
+        // Валуны
+        for (let i = 0; i < T.boulders; i++) {
+          const s = spot(ctx, 1.0, 2.6, 0.38);
+          if (!s) continue;
+          const b = reg(new THREE.Mesh(blob(rng, rng.rr(0.22, 0.42), 0, 0.5, 0.75), P.boulder));
+          b.position.set(s[0], s[2] + 0.1, s[1]);
+          b.rotation.y = rng.rr(0, TAU);
+          group.add(b);
+          explodable(b, outward(s[0], s[1], 1.3, rng.rr(0.7, 1.1)));
+        }
+
+        // --- вода: пруд с водопадом, тихая заводь или лавовый котёл --------
+        if (T.water) {
+          buildWater(ctx, pond, pondA, pondR);
+          rec.hazard = T.water === 'lava' ? 'lava' : 'water';
+          rec.pondWorld = {
+            x: spec.pos[0] + pond[0] * spec.scale,
+            z: spec.pos[2] + pond[1] * spec.scale,
+            r: 0.72 * spec.scale,
+          };
+        }
+
+        // --- мелкий декор: трава, цветы, камни, грибы, лёд, трещины ---------
+        buildAmbient(ctx, T);
+        spawnFruits(ctx);
+        spawnFeathers(ctx);
+
+        for (let i = 0; i < T.decorCount; i++) {
+          const s = spot(ctx, 0.45, 2.9, 0.2);
+          if (s) DECOR[T.decor]({ ...ctx, group: turf }, s); // мелочь на земле разлетается с шапкой
+        }
+
+        animators.push((t) => {
+          for (const s of ctx.sway) {
+            s.obj.rotation.z = Math.sin(t * 1.3 + s.ph) * s.amp;
+            s.obj.rotation.x = Math.cos(t * 1.1 + s.ph) * s.amp * 0.8;
+          }
+        });
+
+        return rec;
+      }
+
+      function buildWater(ctx, pond, pondA, pondR) {
+        const { rng, rockR, group, T, P } = ctx;
+        const baseY = ctx.heightAt(pond[0], pond[1]);
+        const d = new THREE.Vector3(Math.cos(pondA), 0, Math.sin(pondA));
+        const side = new THREE.Vector3(-d.z, 0, d.x);
+        const rim = rockR(0, pondA) * 1.08 + 0.1;
+        const wg = new THREE.Group();
+
+        const pondMesh = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.06, 18), P.water));
+        pondMesh.position.set(pond[0], baseY + 0.02, pond[1]);
+        pondMesh.castShadow = false;
+        wg.add(pondMesh);
+        for (let i = 0; i < 11; i++) {
+          const a = (i / 11) * TAU;
+          if (Math.cos(a - pondA) > 0.8) continue; // проход для ручья
+          const st = reg(new THREE.Mesh(blob(rng, rng.rr(0.1, 0.19), 0, 0.4, 0.7), P.boulder), 'tiny');
+          st.position.set(pond[0] + Math.cos(a) * 0.76, baseY + 0.04, pond[1] + Math.sin(a) * 0.76);
+          wg.add(st);
+        }
+
+        // Заводь без стока: вода есть,падения нет
+        if (T.water === 'pool') {
+          group.add(wg);
+          explodable(wg, outward(pond[0], pond[1], 2.6, 1.3), 0.7);
+          return;
+        }
+
+        // Текстуры потока рисуются на холсте: бегущие струи и неподвижное затухание книзу
+        const fc = document.createElement('canvas');
+        fc.width = 64; fc.height = 128;
+        const fx = fc.getContext('2d');
+        fx.fillStyle = T.waterHex;
+        fx.fillRect(0, 0, 64, 128);
+        for (let i = 0; i < 46; i++) {
+          fx.fillStyle = `rgba(255,255,255,${rng.rr(0.2, 0.85)})`;
+          const x = rng.rr(0, 62), y = rng.rr(0, 128), w = rng.rr(1, 3.5), h = rng.rr(18, 70);
+          fx.fillRect(x, y, w, h);
+          fx.fillRect(x, y - 128, w, h);
+        }
+        const flowTex = new THREE.CanvasTexture(fc);
+        flowTex.colorSpace = THREE.SRGBColorSpace;
+        flowTex.wrapS = flowTex.wrapT = THREE.RepeatWrapping;
+        flowTex.repeat.set(1, 3);
+
+        const ac = document.createElement('canvas');
+        ac.width = 2; ac.height = 64;
+        const ax = ac.getContext('2d');
+        const grad = ax.createLinearGradient(0, 0, 0, 64);
+        grad.addColorStop(0, '#fff');
+        grad.addColorStop(0.55, '#fff');
+        grad.addColorStop(1, '#000');
+        ax.fillStyle = grad;
+        ax.fillRect(0, 0, 2, 64);
+        const fadeTex = new THREE.CanvasTexture(ac);
+
+        // Лента воды вдоль кривой: от пруда через край и вниз
+        const curve = new THREE.CatmullRomCurve3(
+          [[pondR + 0.55, baseY + 0.05], [rim - 0.05, baseY + 0.05], [rim + 0.3, baseY - 0.25], [rim + 0.52, baseY - 1.5], [rim + 0.58, baseY - 3.7]]
+            .map(([r, y]) => new THREE.Vector3(d.x * r, y, d.z * r))
+        );
+        const rg = new THREE.PlaneGeometry(0.5, 1, 2, 28);
+        const p = rg.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const u = p.getX(i), v = p.getY(i) + 0.5;
+          const pt = curve.getPoint(1 - v);
+          const w = 1 + (1 - v) * 0.6;
+          p.setXYZ(i, pt.x + side.x * u * w, pt.y, pt.z + side.z * u * w);
+        }
+        rg.computeVertexNormals();
+        const fall = reg(
+          new THREE.Mesh(rg, new THREE.MeshBasicMaterial({
+            map: flowTex, alphaMap: fadeTex, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+          })),
+          'fx'
+        );
+        wg.add(fall);
+
+        // Водяная пыль у конца струи
+        const end = curve.getPoint(0.93);
+        const MIST = 60;
+        const mp = new Float32Array(MIST * 3);
+        for (let i = 0; i < MIST; i++) {
+          mp[i * 3] = end.x + rng.rr(-0.4, 0.4);
+          mp[i * 3 + 1] = end.y - rng.rr(0, 1.1);
+          mp[i * 3 + 2] = end.z + rng.rr(-0.4, 0.4);
+        }
+        const mg = new THREE.BufferGeometry();
+        mg.setAttribute('position', new THREE.BufferAttribute(mp, 3));
+        const mist = reg(
+          new THREE.Points(mg, new THREE.PointsMaterial({ color: 0xffffff, map: dotTex, size: 0.16, transparent: true, opacity: 0.6, depthWrite: false })),
+          'fx'
+        );
+        wg.add(mist);
+
+        group.add(wg);
+        explodable(wg, outward(pond[0], pond[1], 2.6, 1.3), 0.7);
+        animators.push((t, dt) => {
+          flowTex.offset.y += dt * 0.9;
+          for (let i = 0; i < MIST; i++) {
+            mp[i * 3 + 1] -= dt * 0.7;
+            if (mp[i * 3 + 1] < end.y - 1.1) mp[i * 3 + 1] = end.y;
+          }
+          mg.attributes.position.needsUpdate = true;
+        });
+      }
+
+      // =====================================================================
+      // 8. АРХИПЕЛАГ: острова и мосты между ними
+      // =====================================================================
+      // Тропа: острова идут цепочкой от зелёного старта вглубь архипелага.
+      // Каждый следующий ставится по курсу с поворотом — путь петляет змейкой,
+      // поэтому архипелаг читается как маршрут, а не как кольцо.
+      const TRAIL = [
+        ['jungle', 20261113, 1.05],  // старт: джунгли
+        ['meadow', 8123, 1.45],      // луг: самый широкий
+        ['autumn', 6151, 1.15],
+        ['pine', 4421, 1.6],         // хвойный великан
+        ['crystal', 991, 1.2],
+        ['canyon', 771, 1.5],
+        ['volcanic', 3307, 1.1],
+        ['sunrise', 5501, 1.7],      // финал
+      ];
+      const ISLAND_SPECS = (() => {
+        let x = 0, z = 0, y = 0;
+        return TRAIL.map(([theme, seed, scale], i) => {
+          if (i > 0) {
+            const prevScale = TRAIL[i - 1][2];
+            const gap = 3.2 + (i % 3) * 1.2;
+            const step = 3.4 * (prevScale + scale) + gap;
+            const bearing = 0.25 + Math.sin(i * 0.85) * 0.7;
+            x += Math.sin(bearing) * step;
+            z += Math.cos(bearing) * step;
+            y = Math.sin(i * 1.35) * 1.2;
+          }
+          return { id: theme, theme, seed, pos: [x, y, z], scale };
+        });
+      })();
+      const islands = ISLAND_SPECS.map(buildIsland);
+      const home = islands[0];
+
+      // Мост: доска по провисшей кривой, перила в два ряда и входные столбики.
+      // Доска — проходимая поверхность, и она же знает свои границы: перила
+      // удерживают шар так, что с моста не свалиться.
+      const DECK_W = 1.35;
+      const bridgeDecks = [];
+      function buildBridge(from, to, styleKey) {
+        const S = BRIDGE_STYLES[styleKey] || BRIDGE_STYLES.wood;
+        const dir = new THREE.Vector3(to.pos.x - from.pos.x, 0, to.pos.z - from.pos.z).normalize();
+        const aFrom = Math.atan2(dir.z, dir.x);
+        const aTo = Math.atan2(-dir.z, -dir.x);
+        const rFrom = from.rockR(0, aFrom) * 1.08 * from.scale - 0.18;
+        const rTo = to.rockR(0, aTo) * 1.08 * to.scale + 0.18;
+        const startY = from.pos.y + from.heightAt((dir.x * rFrom) / from.scale, (dir.z * rFrom) / from.scale) * from.scale;
+        const endY = to.pos.y + to.heightAt((-dir.x * rTo) / to.scale, (-dir.z * rTo) / to.scale) * to.scale;
+        const start = new THREE.Vector3(from.pos.x + dir.x * rFrom, startY, from.pos.z + dir.z * rFrom);
+        const end = new THREE.Vector3(to.pos.x - dir.x * rTo, endY, to.pos.z - dir.z * rTo);
+
+        const curve = new THREE.CatmullRomCurve3([
+          start,
+          start.clone().lerp(end, 0.33).add(new THREE.Vector3(0, -0.18, 0)),
+          start.clone().lerp(end, 0.66).add(new THREE.Vector3(0, -0.18, 0)),
+          end,
+        ]);
+        const side = new THREE.Vector3(-dir.z, 0, dir.x);
+        const g = new THREE.Group();
+
+        const dg = new THREE.PlaneGeometry(DECK_W, 1, 2, 28);
+        const p = dg.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const u = p.getX(i), v = p.getY(i) + 0.5;
+          const pt = curve.getPoint(v);
+          p.setXYZ(i, pt.x + side.x * u, pt.y, pt.z + side.z * u);
+        }
+        const nrm = dg.attributes.normal;
+        for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0);
+        const deck = reg(new THREE.Mesh(dg, S.deck));
+        g.add(deck);
+        groundMeshes.push(deck);
+        surfaceOwner.set(deck, null); // мост не остров: возврат считает последний остров
+        deck.userData.bridge = { start: start.clone(), end: end.clone(), side: side.clone(), half: DECK_W / 2 };
+        bridgeDecks.push(deck);
+
+        // Ограждение: у каменных и кристальных мостов — сплошной парапет,
+        // у деревянных и ледяных — верёвочные перила на стойках
+        for (const s of [-1, 1]) {
+          if (S.parapet) {
+            const N = 18, pos = [], idx = [];
+            for (let i = 0; i <= N; i++) {
+              const pt = curve.getPoint(i / N);
+              const x = pt.x + side.x * s * (DECK_W / 2 - 0.04);
+              const z = pt.z + side.z * s * (DECK_W / 2 - 0.04);
+              pos.push(x, pt.y, z, x, pt.y + 0.44, z);
+              if (i < N) {
+                const k = i * 2;
+                idx.push(k, k + 1, k + 3, k, k + 3, k + 2);
+              }
+            }
+            const wg = new THREE.BufferGeometry();
+            wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            wg.setIndex(idx);
+            wg.computeVertexNormals();
+            g.add(reg(new THREE.Mesh(wg, S.wall), 'detail'));
+          } else {
+            for (const [h, r] of [[0.58, 0.03], [0.3, 0.022]]) {
+              const railPts = [];
+              for (let i = 0; i <= 12; i++) {
+                const pt = curve.getPoint(i / 12);
+                railPts.push(new THREE.Vector3(
+                  pt.x + side.x * s * (DECK_W / 2 - 0.03), pt.y + h, pt.z + side.z * s * (DECK_W / 2 - 0.03)
+                ));
+              }
+              g.add(reg(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 26, r, 5), S.rail), 'detail'));
+            }
+            for (let i = 0; i <= 8; i++) {
+              const pt = curve.getPoint(i / 8);
+              const post = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.03, 0.6, 5), S.post), 'detail');
+              post.position.set(pt.x + side.x * s * (DECK_W / 2 - 0.03), pt.y + 0.3, pt.z + side.z * s * (DECK_W / 2 - 0.03));
+              g.add(post);
+            }
+          }
+        }
+
+        for (const pt of [start, end]) {
+          for (const s of [-1, 1]) {
+            const px = pt.x + side.x * s * (DECK_W / 2 + 0.06);
+            const pz = pt.z + side.z * s * (DECK_W / 2 + 0.06);
+            const gate = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.085, 0.88, 6), S.post));
+            gate.position.set(px, pt.y + 0.44, pz);
+            g.add(gate);
+            const cap = reg(new THREE.Mesh(new THREE.SphereGeometry(0.078, 8, 6), S.post), 'detail');
+            cap.position.set(px, pt.y + 0.9, pz);
+            g.add(cap);
+          }
+        }
+
+        archipelago.add(g);
+        const mid = start.clone().lerp(end, 0.5);
+        explodable(g, outward(mid.x, mid.z, 2.0, 1.6), 0.75);
+      }
+      for (let i = 0; i < islands.length - 1; i++) {
+        buildBridge(islands[i], islands[i + 1], BRIDGE_BY_THEME[islands[i + 1].id] || 'wood');
+      }
+
+      // Дорожка: от входа с моста к выходу, в обход холма. Она ведёт игрока
+      // по острову и сразу показывает, где продолжение пути.
+      function buildPath(rec, inDir, outDir) {
+        const rim = (a) => rec.rockR(0, a) * 1.08;
+        const pts = [];
+        for (const dir of [inDir, outDir]) {
+          if (!dir) continue;
+          const a = Math.atan2(dir.z, dir.x);
+          pts.push(new THREE.Vector3(Math.cos(a) * rim(a) * 0.84, 0, Math.sin(a) * rim(a) * 0.84));
+        }
+        if (!pts.length) return;
+        // Средняя точка в обход холма: у крайних островов мост только с одной стороны
+        pts.splice(pts.length > 1 ? 1 : 0, 0, new THREE.Vector3(-rec.moundAt[0] * 1.05, 0, -rec.moundAt[1] * 1.05));
+
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const N = 26, W = 0.5;
+        const pos = [], idx = [];
+        const p = new THREE.Vector3(), t = new THREE.Vector3(), n = new THREE.Vector3();
+        const samples = [];
+        for (let i = 0; i <= N; i++) samples.push(curve.getPoint(i / N));
+        for (let i = 0; i <= N; i++) {
+          p.copy(samples[i]);
+          // Направление по соседям: у короткой кривой касательная вырождается
+          const a = samples[Math.max(0, i - 1)], c = samples[Math.min(N, i + 1)];
+          t.set(c.x - a.x, 0, c.z - a.z);
+          if (t.lengthSq() < 1e-8) t.set(1, 0, 0);
+          t.normalize();
+          n.set(-t.z, 0, t.x).multiplyScalar(W);
+          const y1 = rec.heightAt(p.x + n.x, p.z + n.z) + 0.02;
+          const y2 = rec.heightAt(p.x - n.x, p.z - n.z) + 0.02;
+          pos.push(p.x + n.x, y1, p.z + n.z, p.x - n.x, y2, p.z - n.z);
+          if (!Number.isFinite(y1) || !Number.isFinite(y2)) return;
+          if (i < N) {
+            const k = i * 2;
+            idx.push(k, k + 1, k + 3, k, k + 3, k + 2);
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        rec.turf.add(reg(new THREE.Mesh(g, rec.P.path), 'detail'));
+        addLanterns(rec, curve);
+      }
+      islands.forEach((rec, i) => {
+        const dirTo = (j) => new THREE.Vector3().subVectors(islands[j].pos, rec.pos).setY(0).normalize();
+        buildPath(rec, i > 0 ? dirTo(i - 1) : null, i < islands.length - 1 ? dirTo(i + 1) : null);
+      });
+
+      // Плетень поперёк дороги: пешком не пройти, только перепрыгнуть.
+      // Стоит по курсу (+dir, сторона, дальняя от входного моста). Перенос к входу
+      // проверяли: на вулканическом острове камень, а на кристальном плод оказываются
+      // внутри плетня, а сдвиг коллайдеров меняет места пружин и камней (мир по seed).
+      // Поэтому место оставлено прежним.
+      function addHurdle(rec, fromRec) {
+        const dir = new THREE.Vector3(rec.pos.x - fromRec.pos.x, 0, rec.pos.z - fromRec.pos.z).normalize();
+        const a = Math.atan2(dir.z, dir.x);
+        const cx = Math.cos(a) * rec.rockR(0, a) * 1.08 * 0.58;
+        const cz = Math.sin(a) * rec.rockR(0, a) * 1.08 * 0.58;
+        const W = 1.7, H = 0.5;
+
+        const g = new THREE.Group();
+        g.position.set(cx, rec.heightAt(cx, cz), cz);
+        g.rotation.y = Math.atan2(-dir.x, -dir.z);
+        for (let i = 0; i < 5; i++) {
+          const post = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.062, H, 5), M.rope));
+          post.position.set((i / 4 - 0.5) * W, H / 2, 0);
+          g.add(post);
+        }
+        for (const h of [H * 0.42, H * 0.86]) {
+          const rail = reg(new THREE.Mesh(new THREE.BoxGeometry(W, 0.06, 0.05), M.wood), 'detail');
+          rail.position.set(0, h, 0);
+          g.add(rail);
+        }
+        rec.turf.add(g);
+
+        const side = { x: -dir.z, z: dir.x };
+        for (const k of [-0.5, 0, 0.5]) {
+          const px = cx + side.x * k * W * 0.55;
+          const pz = cz + side.z * k * W * 0.55;
+          rec.colliders.push({ x: px, z: pz, r: 0.45, top: rec.heightAt(px, pz) + H });
+        }
+      }
+      for (let i = 2; i < islands.length; i += 2) addHurdle(islands[i], islands[i - 1]);
+
+      // =====================================================================
+      // 8.1 ЖИВЫЕ ПРЕДМЕТЫ ОСТРОВА
+      //     Пружины-батуты подбрасывают шар, камни можно толкать: у них своя
+      //     скорость, своё трение и своя опора — та же геометрия мира.
+      // =====================================================================
+      function localSpot(rec, rMin, rMax) {
+        for (let k = 0; k < 50; k++) {
+          const a = world.rr(0, TAU), r = world.rr(rMin, rMax);
+          if (r > rec.rockR(0, a) * 0.78) continue;
+          const x = Math.cos(a) * r, z = Math.sin(a) * r;
+          if (Math.hypot(x - rec.moundAt[0], z - rec.moundAt[1]) < 1.6) continue;
+          if (!rec.colliders.every((c) => Math.hypot(x - c.x, z - c.z) > c.r + 0.65)) continue;
+          return [x, z];
+        }
+        return null;
+      }
+
+      const springs = [];
+      function addSpring(rec, lx, lz, power) {
+        const y = rec.heightAt(lx, lz);
+        const g = new THREE.Group();
+        g.position.set(lx, y, lz);
+        const stem = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, 0.24, 8), M.rope), 'detail');
+        stem.position.y = 0.12;
+        g.add(stem);
+        const cap = reg(new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 14, 8, 0, TAU, 0, Math.PI / 2),
+          rec.P.flowers[0] || rec.P.canopy[0]
+        ));
+        cap.scale.y = 0.6;
+        cap.position.y = 0.3;
+        g.add(cap);
+        rec.turf.add(g);
+        springs.push({
+          rec,
+          x: rec.pos.x + lx * rec.scale,
+          y: rec.pos.y + y * rec.scale,
+          z: rec.pos.z + lz * rec.scale,
+          r: 0.55 * rec.scale,
+          power,
+          cap,
+          t: 0,
+        });
+      }
+
+      const pushables = [];
+      function addPushable(rec, lx, lz, radius) {
+        const y = rec.heightAt(lx, lz) + radius;
+        const mesh = reg(new THREE.Mesh(blob(world, radius, 1, 0.3, 1), rec.P.boulder));
+        mesh.scale.setScalar(rec.scale);
+        scene.add(mesh);
+        const home = new THREE.Vector3(rec.pos.x + lx * rec.scale, rec.pos.y + y * rec.scale, rec.pos.z + lz * rec.scale);
+        mesh.position.copy(home);
+        pushables.push({
+          mesh, rec, r: radius * rec.scale, home,
+          pos: home.clone(), vel: new THREE.Vector3(), spin: new THREE.Quaternion(),
+        });
+      }
+
+      // По одному-два живых предмета на остров, где они уместны по теме
+      for (const rec of islands) {
+        if (rec.id === 'meadow') {
+          for (let i = 0; i < 2; i++) {
+            const p = localSpot(rec, 1.1, 2.3);
+            if (p) addSpring(rec, p[0], p[1], 12.5);
+          }
+        }
+        if (rec.id === 'autumn' || rec.id === 'sunrise') {
+          const p = localSpot(rec, 1.1, 2.2);
+          if (p) addSpring(rec, p[0], p[1], 11.5);
+        }
+        if (rec.id === 'jungle' || rec.id === 'canyon' || rec.id === 'volcanic') {
+          for (let i = 0; i < 2; i++) {
+            const p = localSpot(rec, 1.2, 2.4);
+            if (p) addPushable(rec, p[0], p[1], 0.34);
+          }
+        }
+      }
+
+      // =====================================================================
+      // 8.2 ЖИЗНЬ НА ОСТРОВАХ: фонари у дорожек, лагерь, сундук за финал
+      // =====================================================================
+      // Фонари ставятся вдоль дорожки — тёплые точки, по которым видно путь
+      function addLanterns(rec, curve) {
+        for (let i = 1; i <= 3; i++) {
+          const u = i / 4;
+          const pt = curve.getPoint(u);
+          const tan = curve.getTangent(u).setY(0);
+          const len = tan.length() || 1;
+          const nx = (-tan.z / len) * 0.72, nz = (tan.x / len) * 0.72;
+          const x = pt.x + nx, z = pt.z + nz;
+          const y = rec.heightAt(x, z);
+          const post = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.045, 0.72, 5), M.rope), 'detail');
+          post.position.set(x, y + 0.36, z);
+          rec.turf.add(post);
+          const orb = reg(new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 0), M.lampGlow), 'detail');
+          orb.position.set(x, y + 0.78, z);
+          rec.turf.add(orb);
+        }
+      }
+
+      // Лагерь: палатка и костёр с живым огоньком
+      function addCamp(rec) {
+        const spot = localSpot(rec, 1.2, 2.2);
+        if (!spot) return;
+        const [lx, lz] = spot;
+        const y = rec.heightAt(lx, lz);
+        const g = new THREE.Group();
+        g.position.set(lx, y, lz);
+        g.rotation.y = world.rr(0, TAU);
+
+        const canvasMat = M.tent;
+        for (const s of [-1, 1]) {
+          const wall = reg(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.0), canvasMat), 'detail');
+          wall.position.set(s * 0.38, 0.5, 0);
+          wall.rotation.set(0, Math.PI / 2, s * 0.62);
+          g.add(wall);
+        }
+        const pole = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 5), M.rope), 'detail');
+        pole.position.y = 0.6;
+        g.add(pole);
+
+        const fire = new THREE.Group();
+        fire.position.set(0, 0, 0.95);
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * TAU;
+          const stone = reg(new THREE.Mesh(blob(world, 0.09, 0, 0.4, 0.7), rec.P.boulder), 'tiny');
+          stone.position.set(Math.cos(a) * 0.26, 0.04, Math.sin(a) * 0.26);
+          fire.add(stone);
+        }
+        for (let i = 0; i < 3; i++) {
+          const log = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.42, 5), M.rope), 'detail');
+          log.position.y = 0.08;
+          log.rotation.set(Math.PI / 2, (i / 3) * TAU, 0);
+          fire.add(log);
+        }
+        const flame = reg(new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 6), M.lampGlow), 'fx');
+        flame.position.y = 0.24;
+        fire.add(flame);
+        const light = new THREE.PointLight(0xffb066, 3.2, 4.5, 2);
+        light.position.y = 0.35;
+        fire.add(light);
+        g.add(fire);
+        rec.turf.add(g);
+
+        animators.push((t) => {
+          const k = 0.85 + Math.sin(t * 7.3) * 0.1 + Math.sin(t * 13.1) * 0.05;
+          flame.scale.set(k, 0.8 + k * 0.4, k);
+          light.intensity = 2.6 + k * 0.9;
+        });
+      }
+
+      // Сундук на рассветном острове: открывается, когда собрано всё
+      let finaleChest = null;
+      function addChest(rec) {
+        const spot = localSpot(rec, 0.7, 1.6);
+        if (!spot) return;
+        const [lx, lz] = spot;
+        const y = rec.heightAt(lx, lz);
+        const g = new THREE.Group();
+        g.position.set(lx, y, lz);
+        g.rotation.y = world.rr(0, TAU);
+
+        const body = reg(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.34, 0.42), M.rope));
+        body.position.y = 0.17;
+        g.add(body);
+        const lid = new THREE.Group();
+        lid.position.set(0, 0.34, -0.21);
+        const lidMesh = reg(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.42), M.wood));
+        lidMesh.position.set(0, 0.08, 0.21);
+        lid.add(lidMesh);
+        g.add(lid);
+
+        const treasure = reg(new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), M.fruit), 'fx');
+        treasure.position.set(0, 0.36, 0);
+        treasure.visible = false;
+        g.add(treasure);
+
+        rec.turf.add(g);
+        finaleChest = { lid, treasure };
+      }
+
+      for (const rec of islands) {
+        if (rec.id === 'autumn') addCamp(rec);
+        if (rec.id === 'sunrise') addChest(rec);
+      }
+
+      // Наросты под островом: у каждого острова своя изнанка
+      for (const rec of islands) {
+        const T = THEMES[rec.id];
+        const n = 4;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * TAU + world.rr(-0.3, 0.3);
+          const depth = world.rr(0.9, 2.6);
+          const size = world.rr(0.16, 0.36) * rec.scale;
+          const chunk = reg(new THREE.Mesh(
+            new THREE.ConeGeometry(size, size * world.rr(1.4, 2.4), 5),
+            T.water === 'lava' ? rec.P.rockC : rec.P.rockB
+          ), 'detail');
+          chunk.position.set(
+            Math.cos(a) * rec.rockR(-depth, a) * 0.55,
+            -DEPTH * 0.55 - depth,
+            Math.sin(a) * rec.rockR(-depth, a) * 0.55
+          );
+          chunk.rotation.set(Math.PI, world.rr(0, TAU), world.rr(-0.2, 0.2));
+          rec.group.add(chunk);
+          explodable(chunk, [0, -4.6, 0], 0); // как нижний слой скалы, на котором нарост сидит
+        }
+      }
+
+
+      // Парящие осколки — рядом с островами тропы, в стороне от мостов
+      const shards = [];
+      for (const rec of islands) {
+        const a = world.rr(0, TAU), r = world.rr(5.4, 8.2) * rec.scale;
+        const s = world.rr(0.34, 0.62) * rec.scale;
+        const x = rec.pos.x + Math.cos(a) * r, z = rec.pos.z + Math.sin(a) * r;
+        const g = new THREE.Group();
+        g.add(reg(new THREE.Mesh(blob(world, s, 1, 0.6, 1.25), world.pick([rec.P.rockA, rec.P.rockB]))));
+        const top = reg(new THREE.Mesh(blob(world, s * 0.98, 1, 0.3, 0.3), rec.P.grass));
+        top.position.y = s * 0.8;
+        g.add(top);
+        g.position.set(x, rec.pos.y + world.rr(-2.4, 0.6), z);
+        archipelago.add(g);
+        shards.push(g);
+        explodable(g, outward(x, z, 3.2, world.rr(-0.6, 0.9)), world.next(), { sp: world.rr(0.6, 1.2), ph: world.rr(0, 6), amp: 0.13 });
+      }
+
+      // Птицы: медленные круги над островами — небо не пустое
+      const birds = [];
+      const birdMat = new THREE.MeshBasicMaterial({ color: 0x2c3a2c, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+      const wingGeo = new THREE.PlaneGeometry(0.52, 0.17);
+      for (let i = 0; i < 7; i++) {
+        const rec = islands[(i * 3) % islands.length];
+        const g = new THREE.Group();
+        const left = reg(new THREE.Mesh(wingGeo, birdMat), 'fx');
+        const right = reg(new THREE.Mesh(wingGeo, birdMat), 'fx');
+        left.position.x = -0.25;
+        right.position.x = 0.25;
+        g.add(left, right);
+        g.userData = {
+          rec, left, right,
+          radius: world.rr(3.4, 5.6), height: world.rr(3.5, 6.8),
+          phase: world.rr(0, TAU), speed: world.rr(0.3, 0.55),
+        };
+        archipelago.add(g);
+        birds.push(g);
+      }
+
+      // Дальние острова: силуэты для глубины кадра, без столкновений
+      const trailCenter = new THREE.Vector3();
+      for (const rec of islands) trailCenter.add(rec.pos);
+      trailCenter.divideScalar(islands.length);
+      const farRock = flat(0x93a7b4, { roughness: 1 });
+      const farGrass = flat(0x9fc29b, { roughness: 1 });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU + world.rr(-0.35, 0.35);
+        const dist = world.rr(46, 72), size = world.rr(4.5, 9);
+        const g = new THREE.Group();
+        g.add(reg(new THREE.Mesh(blob(world, size, 1, 0.5, 1.3), farRock), 'fx'));
+        const top = reg(new THREE.Mesh(blob(world, size * 0.95, 1, 0.25, 0.3), farGrass), 'fx');
+        top.position.y = size * 0.84;
+        g.add(top);
+        g.position.set(
+          trailCenter.x + Math.cos(a) * dist,
+          trailCenter.y + world.rr(-16, 9),
+          trailCenter.z + Math.sin(a) * dist
+        );
+        scene.add(g);
+      }
+
+      // Облака медленно ходят вокруг архипелага
+      const clouds = new THREE.Group();
+      scene.add(clouds);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + world.rr(-0.4, 0.4), r = world.rr(16, 22);
+        const c = new THREE.Group();
+        const n = 4 + Math.floor(world.next() * 2);
+        for (let k = 0; k < n; k++) {
+          const b = reg(new THREE.Mesh(blob(world, world.rr(0.6, 1.1), 1, 0.3, 0.6), M.cloud));
+          b.castShadow = false;
+          b.position.set((k - n / 2) * 0.85, world.rr(-0.12, 0.2), world.rr(-0.3, 0.3));
+          c.add(b);
+        }
+        c.position.set(Math.cos(a) * r, world.rr(-5, 4), Math.sin(a) * r);
+        c.rotation.y = -a + Math.PI / 2;
+        clouds.add(c);
+      }
+
+      let ambientPhase = 0;
+      animators.push((t, dt) => {
+        // Фоновое вращение живёт только при включённом «Вращении сцены»:
+        // выключили — мир стоит, а не крутится исподтишка
+        if (controls.autoRotate) ambientPhase += dt;
+        clouds.rotation.y = ambientPhase * 0.02;
+        for (const b of birds) {
+          const u = b.userData;
+          const ang = u.phase + t * u.speed;
+          b.position.set(
+            u.rec.pos.x + Math.cos(ang) * u.radius,
+            u.rec.pos.y + u.height + Math.sin(t * 1.3 + u.phase) * 0.4,
+            u.rec.pos.z + Math.sin(ang) * u.radius
+          );
+          b.rotation.y = -ang;
+          const flap = Math.sin(t * 7 + u.phase) * 0.5;
+          u.left.rotation.z = flap;
+          u.right.rotation.z = -flap;
+        }
+        for (let i = 0; i < shards.length; i++) shards[i].rotation.y = ambientPhase * 0.15 * (i % 2 ? 1 : -1) + i;
+      });
+
+      // =====================================================================
+      // 9. ЗВУК
+      //    Музыка и эффекты синтезируются на месте: ни файлов, ни зависимостей.
+      //    Один граф: голоса -> шины музыки и эффектов -> мастер -> компрессор;
+      //    общий ревербератор и эхо дают «воздух». Контекст создаётся на первом
+      //    действии игрока — браузер не пускает звук до жеста. Настройки живут
+      //    в localStorage, чтобы выбор переживал перезагрузку.
+      // =====================================================================
+      const audio = (() => {
+        const KEY = 'citrus-audio';
+        const mtof = (n) => 440 * Math.pow(2, (n - 69) / 12);
+
+        const defaults = { music: true, sfx: true, musicVolume: 0.55, sfxVolume: 0.85 };
+        const prefs = (() => {
+          try {
+            const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+            if (!raw || typeof raw !== 'object') return { ...defaults };
+            return {
+              music: raw.music !== false,
+              sfx: raw.sfx !== false,
+              musicVolume: Number.isFinite(raw.musicVolume) ? clamp(raw.musicVolume, 0, 1) : defaults.musicVolume,
+              sfxVolume: Number.isFinite(raw.sfxVolume) ? clamp(raw.sfxVolume, 0, 1) : defaults.sfxVolume,
+            };
+          } catch (err) {
+            return { ...defaults };
+          }
+        })();
+        let storeTimer = 0;
+        function flush() {
+          clearTimeout(storeTimer);
+          try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (err) { /* без хранилища — до перезагрузки */ }
+        }
+        function store() {
+          clearTimeout(storeTimer);
+          storeTimer = setTimeout(flush, 150);
+        }
+        addEventListener('pagehide', flush);
+
+        // Музыка: ре-мажорная пентатоника и прогрессия I–vi–IV–V.
+        // Партия собирается заново каждые четыре такта — фиксированного лупа нет.
+        const BPM = 76, STEP = 60 / BPM / 4, BAR = STEP * 16;
+        const MUSIC_MIX = 1.7;  // запас шины: инструменты сведены тихо, громкость даёт микшер
+        const SFX_MIX = 2.6;    // эффекты должны читаться поверх музыки
+        const BARS = [
+          { pad: [50, 57, 61, 64, 66], bass: 38, arp: [62, 66, 69, 73, 76, 78] },
+          { pad: [47, 54, 57, 61, 62], bass: 35, arp: [59, 62, 66, 69, 73, 74] },
+          { pad: [43, 50, 54, 57, 59], bass: 31, arp: [55, 59, 62, 66, 69, 71] },
+          { pad: [45, 52, 54, 57, 61], bass: 33, arp: [57, 61, 64, 66, 71, 73] },
+        ];
+        const BELLS = [74, 76, 78, 81, 83, 86];
+        const FRUIT_NOTES = [74, 78, 81, 83, 86, 83, 81, 78];
+
+        let ctx = null;
+        let master, musicBus, musicGate, musicFilter, musicDelay, sfxBus, sfxGate, reverb, noise;
+        let roll = null;
+        let musicTimer = 0, nextStep = 0, stepIndex = 0;
+        let intensity = 0;
+        let section = -1, arpPattern = null, melody = null;
+        const stats = { notes: 0, effects: 0 };
+        const lastAt = { land: 0, collide: 0, rail: 0, whoosh: 0, ui: 0 };
+
+        // --- граф -------------------------------------------------------------
+        function ensure() {
+          if (ctx) return ctx;
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          try {
+            ctx = new AC({ latencyHint: 'interactive' });
+          } catch (err) {
+            try { ctx = new AC(); } catch (err2) { ctx = null; return null; }
+          }
+          const rate = ctx.sampleRate;
+          // iOS прерывает звук звонком или Siri ('interrupted'), браузеры — паузой
+          // ('suspended'). Как только вкладка на виду — просим контекст обратно.
+          ctx.onstatechange = () => {
+            if (!ctx) return;
+            if (isPaused() && !document.hidden) ctx.resume().catch(() => {});
+            else if (ctx.state === 'running' && prefs.music && !document.hidden && !musicTimer) startMusic();
+          };
+
+          const comp = ctx.createDynamicsCompressor();
+          comp.threshold.value = -18;
+          comp.knee.value = 20;
+          comp.ratio.value = 3;
+          comp.attack.value = 0.008;
+          comp.release.value = 0.24;
+          comp.connect(ctx.destination);
+
+          master = ctx.createGain();
+          master.gain.value = 0.9;
+          master.connect(comp);
+
+          const ir = ctx.createBuffer(2, Math.floor(rate * 2.6), rate);
+          for (let c = 0; c < 2; c++) {
+            const d = ir.getChannelData(c);
+            const pre = Math.floor(rate * 0.018);
+            for (let i = 0; i < d.length; i++) {
+              const k = i / d.length;
+              d[i] = i < pre ? 0 : (Math.random() * 2 - 1) * Math.pow(1 - k, 3.1);
+            }
+          }
+          reverb = ctx.createConvolver();
+          reverb.buffer = ir;
+          const revOut = ctx.createGain();
+          revOut.gain.value = 0.6;
+          reverb.connect(revOut);
+          revOut.connect(master);
+
+          musicBus = ctx.createGain();
+          musicGate = ctx.createGain();
+          musicFilter = ctx.createBiquadFilter();
+          musicBus.gain.value = prefs.musicVolume * MUSIC_MIX;
+          musicGate.gain.value = prefs.music ? 1 : 0;
+          musicFilter.type = 'lowpass';
+          musicFilter.frequency.value = 5200;
+          musicFilter.Q.value = 0.5;
+          musicBus.connect(musicGate);
+          musicGate.connect(musicFilter);
+          musicFilter.connect(master);
+          const musicSend = ctx.createGain();
+          musicSend.gain.value = 0.5;
+          musicFilter.connect(musicSend);
+          musicSend.connect(reverb);
+
+          musicDelay = ctx.createDelay(1.5);
+          musicDelay.delayTime.value = (60 / BPM) * 0.75;
+          const echo = ctx.createGain();
+          echo.gain.value = 0.3;
+          const echoTone = ctx.createBiquadFilter();
+          echoTone.type = 'lowpass';
+          echoTone.frequency.value = 2000;
+          const echoOut = ctx.createGain();
+          echoOut.gain.value = 0.35;
+          musicDelay.connect(echoTone);
+          echoTone.connect(echo);
+          echo.connect(musicDelay);
+          musicDelay.connect(echoOut);
+          echoOut.connect(musicBus);
+
+          sfxBus = ctx.createGain();
+          sfxGate = ctx.createGain();
+          sfxBus.gain.value = prefs.sfxVolume * SFX_MIX;
+          sfxGate.gain.value = prefs.sfx ? 1 : 0;
+          sfxBus.connect(sfxGate);
+          sfxGate.connect(master);
+          const sfxSend = ctx.createGain();
+          sfxSend.gain.value = 0.16;
+          sfxGate.connect(sfxSend);
+          sfxSend.connect(reverb);
+
+          noise = ctx.createBuffer(1, Math.floor(rate * 2), rate);
+          const nd = noise.getChannelData(0);
+          for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+          // Качение: шум в полосе и низкий гул, оба следуют скорости шара
+          const src = ctx.createBufferSource();
+          src.buffer = noise;
+          src.loop = true;
+          const band = ctx.createBiquadFilter();
+          band.type = 'bandpass';
+          band.frequency.value = 420;
+          band.Q.value = 1.1;
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          const wobble = ctx.createOscillator();
+          wobble.frequency.value = 7.5;
+          const wobbleGain = ctx.createGain();
+          wobbleGain.gain.value = 0;
+          wobble.connect(wobbleGain);
+          wobbleGain.connect(gain.gain);
+          src.connect(band);
+          band.connect(gain);
+          gain.connect(sfxBus);
+          src.start();
+          wobble.start();
+
+          const sub = ctx.createOscillator();
+          sub.type = 'sine';
+          sub.frequency.value = 52;
+          const subGain = ctx.createGain();
+          subGain.gain.value = 0;
+          sub.connect(subGain);
+          subGain.connect(sfxBus);
+          sub.start();
+
+          roll = { band, gain, sub, subGain, wobbleGain };
+          return ctx;
+        }
+
+        function panNode(value) {
+          if (!ctx.createStereoPanner) return ctx.createGain();
+          const p = ctx.createStereoPanner();
+          p.pan.value = value;
+          return p;
+        }
+
+        // Голос: осциллятор с частотной и амплитудной огибающей
+        function blip(o) {
+          const t0 = o.at !== undefined ? o.at : ctx.currentTime + (o.delay || 0);
+          const attack = o.attack || 0.005;
+          const osc = ctx.createOscillator();
+          osc.type = o.type || 'sine';
+          osc.frequency.setValueAtTime(o.freq, t0);
+          if (o.freqEnd) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.freqEnd), t0 + (o.glide || o.decay));
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(Math.max(0.0002, o.gain), t0 + attack);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + o.decay);
+          let node = osc;
+          if (o.cutoff) {
+            const f = ctx.createBiquadFilter();
+            f.type = 'lowpass';
+            f.frequency.value = o.cutoff;
+            f.Q.value = 0.7;
+            node.connect(f);
+            node = f;
+          }
+          node.connect(g);
+          const p = panNode(o.pan || 0);
+          g.connect(p);
+          p.connect(o.bus || sfxBus);
+          osc.start(t0);
+          osc.stop(t0 + attack + o.decay + 0.05);
+          osc.onended = () => {
+            g.disconnect();
+            p.disconnect();
+            if (node !== osc) node.disconnect();
+          };
+        }
+
+        // Шумовой голос: брызги, удары, вжух
+        function hiss(o) {
+          const t0 = o.at !== undefined ? o.at : ctx.currentTime + (o.delay || 0);
+          const attack = o.attack || 0.004;
+          const src = ctx.createBufferSource();
+          src.buffer = noise;
+          src.loop = true;
+          const f = ctx.createBiquadFilter();
+          f.type = o.type || 'bandpass';
+          f.frequency.setValueAtTime(o.freq, t0);
+          if (o.freqEnd) f.frequency.exponentialRampToValueAtTime(Math.max(40, o.freqEnd), t0 + o.decay);
+          f.Q.value = o.q || 1;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(Math.max(0.0002, o.gain), t0 + attack);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + o.decay);
+          src.connect(f);
+          f.connect(g);
+          const p = panNode(o.pan || 0);
+          g.connect(p);
+          p.connect(o.bus || sfxBus);
+          src.start(t0, Math.random() * 1.8);
+          src.stop(t0 + attack + o.decay + 0.03);
+          src.onended = () => { src.disconnect(); f.disconnect(); g.disconnect(); p.disconnect(); };
+        }
+
+        // --- инструменты музыки ------------------------------------------------
+        function pad(notes, when) {
+          const dur = BAR * 0.95;
+          const amp = ctx.createGain();
+          amp.gain.setValueAtTime(0.0001, when);
+          amp.gain.exponentialRampToValueAtTime(0.05, when + 1.1);
+          amp.gain.exponentialRampToValueAtTime(0.0001, when + dur + 1.9);
+          const f = ctx.createBiquadFilter();
+          f.type = 'lowpass';
+          f.frequency.setValueAtTime(820 + intensity * 900, when);
+          f.frequency.linearRampToValueAtTime(1250 + intensity * 1200, when + dur);
+          f.Q.value = 0.6;
+          f.connect(amp);
+          amp.connect(musicBus);
+          let tail = null;
+          for (const n of notes) {
+            for (const cents of [-6, 6]) {
+              const osc = ctx.createOscillator();
+              osc.type = 'sawtooth';
+              osc.frequency.value = mtof(n);
+              osc.detune.value = cents;
+              osc.connect(f);
+              osc.start(when);
+              osc.stop(when + dur + 2);
+              tail = osc;
+            }
+          }
+          tail.onended = () => { f.disconnect(); amp.disconnect(); };
+        }
+
+        function bass(note, when, dur, gain) {
+          const amp = ctx.createGain();
+          amp.gain.setValueAtTime(0.0001, when);
+          amp.gain.exponentialRampToValueAtTime(gain, when + 0.03);
+          amp.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+          const f = ctx.createBiquadFilter();
+          f.type = 'lowpass';
+          f.frequency.value = 340;
+          f.connect(amp);
+          amp.connect(musicBus);
+          let tail = null;
+          for (const type of ['triangle', 'sine']) {
+            const osc = ctx.createOscillator();
+            osc.type = type;
+            osc.frequency.value = mtof(note);
+            osc.connect(f);
+            osc.start(when);
+            osc.stop(when + dur + 0.05);
+            tail = osc;
+          }
+          tail.onended = () => { f.disconnect(); amp.disconnect(); };
+          stats.notes++;
+        }
+        // Маримба: три синуса в обертонах, верхние гаснут быстрее
+        function marimba(note, when, gain, side) {
+          const fr = mtof(note);
+          const out = ctx.createGain();
+          out.gain.value = gain;
+          const p = panNode(side);
+          out.connect(p);
+          p.connect(musicBus);
+          const send = ctx.createGain();
+          send.gain.value = 0.16;
+          p.connect(send);
+          send.connect(musicDelay);
+          let tail = null;
+          for (const [ratio, level, decay] of [[1, 1, 0.42], [2, 0.2, 0.16], [3.93, 0.28, 0.09]]) {
+            const osc = ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.value = fr * ratio;
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.0001, when);
+            g.gain.exponentialRampToValueAtTime(level, when + 0.004);
+            g.gain.exponentialRampToValueAtTime(0.0001, when + decay);
+            osc.connect(g);
+            g.connect(out);
+            osc.start(when);
+            osc.stop(when + decay + 0.03);
+            tail = osc;
+          }
+          tail.onended = () => { out.disconnect(); p.disconnect(); send.disconnect(); };
+          stats.notes++;
+        }
+
+        // Колокольчик: негармонические обертоны и длинный хвост в эхо
+        function bell(note, when, gain, side) {
+          const fr = mtof(note);
+          const out = ctx.createGain();
+          out.gain.value = gain;
+          const p = panNode(side);
+          out.connect(p);
+          p.connect(musicBus);
+          const send = ctx.createGain();
+          send.gain.value = 0.5;
+          p.connect(send);
+          send.connect(musicDelay);
+          let tail = null;
+          for (const [ratio, level, decay] of [[1, 1, 2.4], [2.76, 0.3, 1.3], [5.4, 0.1, 0.7]]) {
+            const osc = ctx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.value = fr * ratio;
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.0001, when);
+            g.gain.exponentialRampToValueAtTime(level, when + 0.006);
+            g.gain.exponentialRampToValueAtTime(0.0001, when + decay);
+            osc.connect(g);
+            g.connect(out);
+            osc.start(when);
+            osc.stop(when + decay + 0.03);
+            tail = osc;
+          }
+          tail.onended = () => { out.disconnect(); p.disconnect(); send.disconnect(); };
+          stats.notes++;
+        }
+
+        function shaker(when, gain, side) {
+          const src = ctx.createBufferSource();
+          src.buffer = noise;
+          src.loop = true;
+          const f = ctx.createBiquadFilter();
+          f.type = 'highpass';
+          f.frequency.value = 6200;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, when);
+          g.gain.exponentialRampToValueAtTime(gain, when + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.0001, when + 0.055);
+          src.connect(f);
+          f.connect(g);
+          const p = panNode(side);
+          g.connect(p);
+          p.connect(musicBus);
+          src.start(when, Math.random() * 1.5);
+          src.stop(when + 0.08);
+          src.onended = () => { src.disconnect(); f.disconnect(); g.disconnect(); p.disconnect(); };
+        }
+
+        function sparkle(freq, when, gain, decay) {
+          blip({ at: when, freq, type: 'sine', decay, attack: 0.004, gain });
+          blip({ at: when, freq: freq * 2.76, type: 'sine', decay: decay * 0.55, attack: 0.003, gain: gain * 0.32 });
+          blip({ at: when, freq: freq * 5.4, type: 'sine', decay: decay * 0.3, attack: 0.002, gain: gain * 0.1 });
+        }
+
+        // --- партитура: узор и мелодия на каждые четыре такта -------------------
+        function arpeggio(seed) {
+          const rng = makeRand(seed);
+          const out = new Array(64).fill(-1);
+          let degree = 2;
+          for (let i = 0; i < 64; i++) {
+            const s = i % 16;
+            const chance = s % 4 === 0 ? 0.95 : s % 4 === 2 ? 0.6 : 0.18;
+            if (rng.next() > chance) continue;
+            degree = clamp(degree + rng.pick([-2, -1, -1, 1, 1, 2]), 0, 5);
+            out[i] = degree;
+          }
+          for (let bar = 0; bar < 4; bar++) out[bar * 16] = (bar + 2) % 6;
+          return out;
+        }
+
+        function tune(seed) {
+          const rng = makeRand(seed);
+          const out = [];
+          let degree = 2, step = 16 + rng.pick([0, 0, 2, 4]);
+          while (step < 56) {
+            degree = clamp(degree + rng.pick([-2, -1, -1, 0, 1, 1, 2]), 0, 5);
+            out.push({ step, note: BELLS[degree] });
+            step += rng.pick([2, 2, 4, 4, 6, 8]);
+            if (rng.next() < 0.22) step += 2;
+          }
+          return out;
+        }
+
+        function scheduleStep(step, when) {
+          const local = step % 64;
+          const s = step % 16;
+          const bar = BARS[Math.floor(step / 16) % BARS.length];
+          const part = Math.floor(step / 64);
+          if (part !== section) {
+            section = part;
+            arpPattern = arpeggio(0x5eed + part * 977);
+            melody = tune(0x1a2b + part * 613);
+          }
+
+          if (s === 0) pad(bar.pad, when);
+          if (s === 0) bass(bar.bass, when, BAR * 0.4, 0.08);
+          if (s === 6) bass(bar.bass + 7, when, BAR * 0.2, 0.055);
+          if (s === 12) bass(bar.bass + 12, when, BAR * 0.18, 0.045);
+
+          const degree = arpPattern[local];
+          if (degree >= 0) marimba(bar.arp[degree], when, 0.045 + intensity * 0.03, degree < 3 ? -0.32 : 0.32);
+
+          for (const m of melody) if (m.step === local) bell(m.note, when, 0.05, (Math.random() - 0.5) * 0.5);
+
+          if (s % 2 === 0) shaker(when, 0.008 + intensity * 0.014, (s % 4 ? 1 : -1) * 0.25);
+          else if (intensity > 0.6 && Math.random() < 0.5) shaker(when, 0.005 + intensity * 0.008, 0);
+
+          if ((s === 0 || s === 8) && intensity > 0.12) {
+            blip({ at: when, freq: 96, freqEnd: 45, type: 'sine', decay: 0.26, gain: 0.04 + intensity * 0.045, bus: musicBus });
+          }
+        }
+
+        function pump() {
+          if (!ctx || ctx.state !== 'running' || document.hidden) return;
+          // Таймер отстал (фоновая вкладка, подвисание): не играем пачку пропущенных
+          // нот разом, а продолжаем с ближайшего момента
+          if (nextStep < ctx.currentTime) nextStep = ctx.currentTime + 0.05;
+          const horizon = ctx.currentTime + 0.2;
+          let guard = 0;
+          while (nextStep < horizon && guard++ < 32) {
+            scheduleStep(stepIndex, nextStep);
+            nextStep += STEP;
+            stepIndex++;
+          }
+        }
+
+        function startMusic() {
+          if (!prefs.music || !ensure()) return;
+          if (isPaused()) ctx.resume().catch(() => {});
+          if (musicTimer) return;
+          nextStep = ctx.currentTime + 0.12;
+          musicTimer = setInterval(pump, 25);
+          pump();
+        }
+
+        function stopMusic() {
+          if (!musicTimer) return;
+          clearInterval(musicTimer);
+          musicTimer = 0;
+        }
+
+        function isPaused() {
+          return !!ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted');
+        }
+        function unlock() {
+          if (!ensure()) return;
+          if (isPaused()) ctx.resume().catch(() => {});
+          startMusic();
+        }
+        // iOS Safari разрешает звук только по touchend/click — слушаем все жесты
+        for (const type of ['pointerdown', 'pointerup', 'keydown', 'touchstart', 'touchend', 'click']) {
+          addEventListener(type, unlock, { passive: true });
+        }
+        // Гул качения держится на постоянных узлах: в скрытой вкладке кадры не идут,
+        // и без этого он гудел бы на последней громкости
+        function muteRoll() {
+          if (!ctx || !roll) return;
+          const t = ctx.currentTime;
+          for (const g of [roll.gain.gain, roll.wobbleGain.gain, roll.subGain.gain]) {
+            g.cancelScheduledValues(t);
+            g.setTargetAtTime(0, t, 0.03);
+          }
+        }
+        document.addEventListener('visibilitychange', () => {
+          if (!ctx) return;
+          if (document.hidden) {
+            stopMusic();
+            muteRoll();
+          } else {
+            if (isPaused()) ctx.resume().catch(() => {});
+            if (prefs.music) {
+              nextStep = ctx.currentTime + 0.12;
+              startMusic();
+            }
+          }
+        });
+
+        // --- эффекты ------------------------------------------------------------
+        function throttle(name, seconds) {
+          if (!ctx) return false;
+          const t = ctx.currentTime;
+          if (t - lastAt[name] < seconds) return false;
+          lastAt[name] = t;
+          return true;
+        }
+
+        const sfx = {
+          jump() {
+            if (!ctx) return;
+            blip({ freq: 300, freqEnd: 680, type: 'triangle', decay: 0.16, glide: 0.14, gain: 0.13, pan: (Math.random() - 0.5) * 0.2 });
+            blip({ freq: 620, freqEnd: 1340, type: 'sine', decay: 0.1, glide: 0.1, gain: 0.045 });
+            hiss({ freq: 900, freqEnd: 2600, q: 1.4, decay: 0.16, gain: 0.03 });
+            stats.effects++;
+          },
+          land(power = 0) {
+            const p = clamp(power, 0, 1);
+            if (p < 0.16 || !throttle('land', 0.07)) return;
+            blip({ freq: 150, freqEnd: 62, type: 'sine', decay: 0.2, glide: 0.18, gain: 0.08 + p * 0.1 });
+            hiss({ freq: 620, type: 'lowpass', q: 0.7, decay: 0.13, gain: 0.025 + p * 0.05 });
+            stats.effects++;
+          },
+          fruit(index = 0, all = false) {
+            if (!ctx) return;
+            const t = ctx.currentTime + 0.01;
+            if (all) {
+              [0, 2, 4].forEach((k, i) => sparkle(mtof(FRUIT_NOTES[k] + 12), t + i * 0.09, 0.09, 0.9));
+            } else {
+              sparkle(mtof(FRUIT_NOTES[index % FRUIT_NOTES.length]), t, 0.1, 0.7);
+            }
+            hiss({ freq: 4200, type: 'highpass', decay: 0.12, gain: 0.015, pan: 0.2 });
+            stats.effects++;
+          },
+          feather(all = false) {
+            if (!ctx) return;
+            const t = ctx.currentTime + 0.01;
+            const base = all ? 90 : 86;
+            sparkle(mtof(base), t, 0.07, 1.1);
+            blip({ at: t, freq: mtof(base) * 1.5, type: 'sine', decay: 0.8, attack: 0.01, gain: 0.03, pan: -0.3 });
+            hiss({ freq: 3200, freqEnd: 7200, q: 1.2, decay: 0.4, gain: 0.02, pan: -0.2 });
+            stats.effects++;
+          },
+          collide(power = 0.5) {
+            if (!throttle('collide', 0.07)) return;
+            const p = clamp(power, 0.25, 1);
+            blip({ freq: 120 + p * 60, freqEnd: 70, type: 'triangle', decay: 0.14, gain: 0.06 + p * 0.08 });
+            hiss({ freq: 700 + p * 500, q: 5, decay: 0.1, gain: 0.05 + p * 0.07 });
+            stats.effects++;
+          },
+          rail() {
+            if (!throttle('rail', 0.09)) return;
+            hiss({ freq: 1600, q: 2.5, decay: 0.06, gain: 0.045 });
+            blip({ freq: 320, type: 'triangle', decay: 0.07, gain: 0.03 });
+            stats.effects++;
+          },
+          fell() {
+            if (!ctx) return;
+            blip({ freq: 620, freqEnd: 110, type: 'triangle', decay: 0.5, glide: 0.5, gain: 0.12 });
+            hiss({ freq: 2400, freqEnd: 300, q: 0.8, decay: 0.55, gain: 0.05 });
+            stats.effects++;
+          },
+          whoosh(open = true) {
+            if (!throttle('whoosh', 0.25)) return;
+            hiss({ freq: open ? 300 : 1800, freqEnd: open ? 1800 : 260, q: 0.9, decay: 0.5, gain: 0.06 });
+            blip({ freq: open ? 180 : 320, freqEnd: open ? 340 : 120, type: 'sine', decay: 0.4, glide: 0.4, gain: 0.04 });
+            stats.effects++;
+          },
+          ui() {
+            if (!throttle('ui', 0.04)) return;
+            blip({ freq: 1180, type: 'sine', decay: 0.05, gain: 0.035 });
+            stats.effects++;
+          },
+        };
+
+        // --- кадр ---------------------------------------------------------------
+        function update(dt, st, frozen) {
+          const want = clamp((frozen ? 0 : st.rollSpeed) / CITRUS.maxSpeed, 0, 1);
+          intensity += (want - intensity) * (1 - Math.exp(-1.8 * dt));
+          if (!roll) return;
+          const t = ctx.currentTime;
+          const level = st.grounded && !frozen && !document.hidden ? Math.pow(want, 1.35) : 0;
+          roll.gain.gain.setTargetAtTime(level * 0.1, t, 0.09);
+          roll.wobbleGain.gain.setTargetAtTime(level * 0.012, t, 0.12);
+          roll.band.frequency.setTargetAtTime(240 + want * 760, t, 0.12);
+          roll.subGain.gain.setTargetAtTime(level * 0.05, t, 0.1);
+          roll.sub.frequency.setTargetAtTime(46 + want * 30, t, 0.12);
+        }
+
+        function setMusic(on) {
+          prefs.music = !!on;
+          store();
+          if (!ctx) {
+            if (prefs.music) unlock();
+            return;
+          }
+          const t = ctx.currentTime;
+          musicGate.gain.cancelScheduledValues(t);
+          musicGate.gain.setTargetAtTime(prefs.music ? 1 : 0, t, prefs.music ? 0.3 : 0.15);
+          if (prefs.music) startMusic(); else stopMusic();
+        }
+
+        function setSfx(on) {
+          prefs.sfx = !!on;
+          store();
+          if (ctx) sfxGate.gain.setTargetAtTime(prefs.sfx ? 1 : 0, ctx.currentTime, 0.08);
+        }
+
+        function setMusicVolume(v) {
+          prefs.musicVolume = clamp(v, 0, 1);
+          store();
+          if (ctx) musicBus.gain.setTargetAtTime(prefs.musicVolume * MUSIC_MIX, ctx.currentTime, 0.05);
+        }
+
+        function setSfxVolume(v) {
+          prefs.sfxVolume = clamp(v, 0, 1);
+          store();
+          if (ctx) sfxBus.gain.setTargetAtTime(prefs.sfxVolume * SFX_MIX, ctx.currentTime, 0.05);
+        }
+
+        return {
+          prefs,
+          unlock,
+          update,
+          sfx,
+          setMusic,
+          setSfx,
+          setMusicVolume,
+          setSfxVolume,
+          state: () => ({
+            context: ctx ? ctx.state : 'off',
+            music: prefs.music,
+            effects: prefs.sfx,
+            volumes: { music: prefs.musicVolume, effects: prefs.sfxVolume },
+            step: stepIndex,
+            intensity: Math.round(intensity * 100) / 100,
+            notesPlayed: stats.notes,
+            effectsPlayed: stats.effects,
+            rolling: roll ? Math.round(roll.gain.gain.value * 1000) / 1000 : 0,
+          }),
+        };
+      })();
+
+      // =====================================================================
+      // 10. РЕЖИМЫ И ПАНЕЛЬ
+      // =====================================================================
+      const state = { target: 0, mode: 'nature' };
+      const $ = (id) => document.getElementById(id);
+      const btnExplode = $('btn-explode'), rng = $('rng'), btnMode = $('btn-mode'), btnSpin = $('btn-spin');
+      const btnCam = $('btn-cam'), btnReset = $('btn-reset'), btnHelp = $('help');
+      const gear = $('gear'), settings = $('settings'), about = $('about');
+      const scoreIsland = $('score-island'), scoreFruits = $('score-fruits'), scoreFeathers = $('score-feathers');
+      const noteEl = $('note');
+      let noteUntil = 0;
+      function notify(text, ms = 2600) {
+        noteEl.textContent = text;
+        noteEl.classList.add('on');
+        noteUntil = performance.now() + ms;
+      }
+      function refreshScore() {
+        scoreIsland.textContent = lastIsland ? lastIsland.name : '—';
+        scoreFruits.textContent = `${collected}/${fruits.length}`;
+        scoreFeathers.textContent = `${feathersFound}/${feathers.length}`;
+      }
+
+      // «?» открывает справку, собранное живёт отдельной плашкой рядом
+      function setAboutOpen(open) {
+        about.toggleAttribute('hidden', !open);
+        btnHelp.setAttribute('aria-expanded', String(open));
+        btnHelp.classList.toggle('on', open);
+        syncPanelOpen();
+      }
+      // Пока открыта панель, тач-управление спрятано: отпускаем всё, что было зажато
+      function syncPanelOpen() {
+        const open = !settings.hasAttribute('hidden') || !about.hasAttribute('hidden');
+        if (open && !document.body.classList.contains('panel-open')) releaseInput();
+        document.body.classList.toggle('panel-open', open);
+      }
+      btnHelp.addEventListener('click', () => setAboutOpen(about.hasAttribute('hidden')));
+
+      function label(btn, on) {
+        btn.classList.toggle('on', on);
+        btn.setAttribute('aria-pressed', String(on));
+        btn.textContent = on ? 'Да' : 'Нет';
+      }
+
+      // Настройки прячутся за шестернёй справа сверху
+      function setSettingsOpen(open) {
+        settings.toggleAttribute('hidden', !open);
+        gear.setAttribute('aria-expanded', String(open));
+        gear.classList.toggle('on', open);
+        syncPanelOpen();
+      }
+      gear.addEventListener('click', () => setSettingsOpen(settings.hasAttribute('hidden')));
+      addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (!settings.hasAttribute('hidden')) setSettingsOpen(false);
+        if (!about.hasAttribute('hidden')) setAboutOpen(false);
+      });
+
+      function applyMode(mode) {
+        state.mode = mode;
+        document.body.dataset.mode = mode;
+        const blue = mode === 'blue';
+        if (blue) buildEdges();
+        for (const r of registry) {
+          if (r.role === 'fx') r.mesh.visible = !blue;
+          else r.mesh.material = blue ? blueMat : r.mat;
+        }
+        for (const l of edgeLines) l.visible = blue;
+        label(btnMode, blue);
+      }
+      function setExplode(v) {
+        state.target = v;
+        rng.value = v;
+        btnExplode.textContent = v > 0.5 ? 'Собрать' : 'Разобрать';
+        btnExplode.classList.toggle('on', v > 0.5);
+        audio.sfx.whoosh(v > 0.5);
+      }
+      btnExplode.addEventListener('click', () => setExplode(state.target > 0.5 ? 0 : 1));
+      rng.addEventListener('input', () => setExplode(parseFloat(rng.value)));
+      btnMode.addEventListener('click', () => {
+        audio.sfx.ui();
+        applyMode(state.mode === 'blue' ? 'nature' : 'blue');
+      });
+
+      // Звук: переключатели и громкости, выбор переживает перезагрузку
+      const btnMusic = $('btn-music'), btnSfx = $('btn-sfx'), rngMusic = $('rng-music'), rngSfx = $('rng-sfx');
+      label(btnMusic, audio.prefs.music);
+      label(btnSfx, audio.prefs.sfx);
+      rngMusic.value = audio.prefs.musicVolume;
+      rngSfx.value = audio.prefs.sfxVolume;
+      btnMusic.addEventListener('click', () => {
+        audio.setMusic(!audio.prefs.music);
+        label(btnMusic, audio.prefs.music);
+        audio.sfx.ui();
+      });
+      btnSfx.addEventListener('click', () => {
+        audio.setSfx(!audio.prefs.sfx);
+        label(btnSfx, audio.prefs.sfx);
+        audio.sfx.ui();
+      });
+      rngMusic.addEventListener('input', () => audio.setMusicVolume(parseFloat(rngMusic.value)));
+      rngSfx.addEventListener('input', () => audio.setSfxVolume(parseFloat(rngSfx.value)));
+
+      // «Вращение» — это обзор с вращением: из вида от третьего лица он выводит сам
+      btnSpin.addEventListener('click', () => {
+        audio.sfx.ui();
+        const want = !controls.autoRotate;
+        if (want && view.follow) setFollow(false);
+        controls.autoRotate = want;
+        label(btnSpin, want);
+      });
+      btnReset.addEventListener('click', () => {
+        if (!confirm('Сбросить собранные плоды и перья?')) return;
+        resetProgress();
+      });
+
+      // Клавиатура персонажа не должна спорить с панелью: мышью нажали — фокус снят,
+      // клавиатурой оставили (стрелки у ползунка и пробел у кнопки работают).
+      for (const b of [btnExplode, btnMode, btnSpin, btnCam, btnReset, btnMusic, btnSfx, gear]) {
+        b.addEventListener('click', (e) => { if (e.detail > 0) b.blur(); });
+      }
+      for (const r of [rng, rngMusic, rngSfx]) r.addEventListener('pointerup', () => r.blur());
+
+      // В узком окне камера отходит дальше, чтобы остров помещался по ширине
+      let fitK = 1;
+      function fit() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        const k = Math.max(1, 1.25 / camera.aspect);
+        if (!view.follow) {
+          camera.position.sub(controls.target).multiplyScalar(k / fitK).add(controls.target);
+        }
+        fitK = k;
+        controls.maxDistance = view.follow ? 8 : 120 * k;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+      // =====================================================================
+      // 11. ПЕРСОНАЖ «ЦИТРУС»
+      //     Катается в мировых координатах архипелага: стрелки (или WASD) —
+      //     движение относительно камеры, пробел — прыжок. Опора ищется лучом
+      //     вниз по всем поверхностям (острова и мосты), поэтому качение по
+      //     холму, мосту и краю считается самой геометрией. За кромкой падает
+      //     и возвращается в центр острова, с которого сорвался.
+      // =====================================================================
+      const CITRUS = {
+        radius: 0.34,
+        accelGround: 17,  // разгон на земле
+        accelAir: 6.5,    // управление в полёте
+        coast: 1.15,      // сопротивление качению, 1/с
+        brake: 4.5,       // торможение при движении против хода
+        maxSpeed: 4.8,
+        gravity: 26,
+        jump: 7.0,
+        turn: 9,
+        coyoteTime: 0.12, // прыжок ещё возможен сразу после схода с края
+        jumpBuffer: 0.16, // нажатие чуть раньше приземления не теряется
+        jumpCut: 0.16,    // сколько секунд после отрыва короткое нажатие режет высоту
+        stepOver: 0.18,   // ниже этого шар перекатывает препятствие, а не упирается
+        fallDepth: 3.4,   // насколько ниже своего острова уже срыв
+        stickHold: 0.38,  // уклон, который трава удерживает без движения
+        step: 1 / 120,    // шаг симуляции
+      };
+
+      const citrus = (() => {
+        const R = CITRUS.radius;
+        const root = new THREE.Group(); // точка на земле и курс
+        const body = new THREE.Group(); // катится
+        const face = new THREE.Group(); // держится ровно и смотрит по курсу
+        root.add(body, face);
+
+        body.add(reg(new THREE.Mesh(blob(world, R, 2, 0.07), M.citrus)));
+
+        for (const s of [-1, 1]) {
+          const eye = reg(new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), M.eyeWhite));
+          eye.position.set(s * 0.115, 0.055, 0.275);
+          face.add(eye);
+          const pupil = reg(new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), M.eyeDark));
+          pupil.position.set(s * 0.115, 0.055, 0.325);
+          face.add(pupil);
+        }
+        const smile = reg(new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.016, 6, 14, Math.PI), M.eyeDark));
+        smile.position.set(0, -0.06, 0.295);
+        smile.rotation.z = Math.PI;
+        face.add(smile);
+
+        const stem = reg(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.1, 6), M.rope));
+        stem.position.set(0, R + 0.04, 0);
+        face.add(stem);
+        const leaf = reg(new THREE.Mesh(makeLeaf(0.3, 0.13, 0.35), M.leafFresh));
+        leaf.position.set(0.07, R + 0.06, 0);
+        leaf.rotation.set(-0.6, 0.5, 0.8);
+        face.add(leaf);
+
+        return { root, body, face };
+      })();
+      scene.add(citrus.root);
+
+      // Клавиши: направление хранится знаком, чтобы движение не зависело от раскладки.
+      // Ключ — сама клавиша: стрелка и WASD на одно направление не гасят друг друга.
+      const keysDown = new Map(); // клавиша -> 'f+' | 'f-' | 's+' | 's-'
+      const ARROWS = { ArrowUp: 'f+', ArrowDown: 'f-', ArrowLeft: 's-', ArrowRight: 's+' };
+      const WASD = { KeyW: 'f+', KeyS: 'f-', KeyA: 's-', KeyD: 's+' };
+      const isFormField = (el) =>
+        el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+      const heldDir = (d) => {
+        for (const v of keysDown.values()) if (v === d) return true;
+        return false;
+      };
+      const panelsOpen = () => !settings.hasAttribute('hidden') || !about.hasAttribute('hidden');
+      // Разборка замораживает шар: нажатый в это время прыжок не должен сработать после сборки
+      const inputFrozen = () => explode > 0.02;
+
+      // Экранный стик: вектор в долях радиуса, x — вправо, y — вниз (экранные оси)
+      const stick = { id: null, x: 0, y: 0 };
+
+      function releaseInput() {
+        keysDown.clear();
+        citrusState.jumpHeld = false;
+        citrusState.jumpBuffer = 0;
+        resetStick();
+        jumpBtn.classList.remove('held');
+      }
+
+      addEventListener('keydown', (e) => {
+        const t = e.target;
+        if (isFormField(t)) return; // ползунок и поля оставляют свои стрелки себе
+        // Cmd/Ctrl/Alt + клавиша — команда браузера или системы (Cmd+S, Ctrl+W...):
+        // не перехватываем. На macOS при зажатом Cmd keyup не приходит — клавиши залипали бы.
+        if (e.metaKey || e.ctrlKey || e.altKey) {
+          if (e.key === 'Meta') keysDown.clear();
+          return;
+        }
+        if (ARROWS[e.key]) {
+          e.preventDefault();
+          keysDown.set(e.key, ARROWS[e.key]);
+          return;
+        }
+        if (WASD[e.code]) {
+          e.preventDefault();
+          keysDown.set(e.code, WASD[e.code]);
+          return;
+        }
+        if (e.key === ' ') {
+          if (t instanceof HTMLButtonElement) return; // пробел активирует кнопку
+          e.preventDefault();
+          if (!e.repeat && !panelsOpen() && !inputFrozen()) {
+            citrusState.jumpBuffer = CITRUS.jumpBuffer;
+            citrusState.jumpHeld = true;
+          }
+          return;
+        }
+        if (e.code === 'KeyF' && !e.repeat) {
+          e.preventDefault();
+          setFollow(!view.follow);
+        }
+      });
+      addEventListener('keyup', (e) => {
+        if (ARROWS[e.key]) keysDown.delete(e.key);
+        if (WASD[e.code]) keysDown.delete(e.code);
+        if (e.key === ' ') citrusState.jumpHeld = false;
+        if (e.key === 'Meta') keysDown.clear();
+      });
+      addEventListener('blur', releaseInput);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) releaseInput(); });
+
+      // =====================================================================
+      // 11.1 ТАЧ-УПРАВЛЕНИЕ
+      //      Стик слева внизу и кнопка прыжка справа пишут в то же состояние,
+      //      что и клавиатура. Показываются на сенсорных экранах или после
+      //      первого касания. Остальная область — камера (OrbitControls).
+      // =====================================================================
+      const stickEl = $('stick'), knobEl = $('stick-knob'), jumpBtn = $('jump');
+      function enableTouch() {
+        document.body.classList.add('touch-on');
+      }
+      if (matchMedia('(pointer: coarse)').matches) enableTouch();
+      addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') enableTouch(); }, { passive: true });
+      addEventListener('touchstart', enableTouch, { passive: true, once: true });
+
+      function resetStick() {
+        stick.id = null;
+        stick.x = stick.y = 0;
+        knobEl.style.transform = '';
+      }
+      function moveStick(e) {
+        const r = stickEl.getBoundingClientRect();
+        const R = r.width / 2;
+        let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
+        const len = Math.hypot(dx, dy);
+        if (len > R) { dx *= R / len; dy *= R / len; }
+        knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+        stick.x = dx / R;
+        stick.y = dy / R;
+      }
+      stickEl.addEventListener('pointerdown', (e) => {
+        if (stick.id !== null) return;
+        e.preventDefault();
+        stick.id = e.pointerId;
+        try { stickEl.setPointerCapture(e.pointerId); } catch (err) { /* без захвата тоже работает */ }
+        moveStick(e);
+      });
+      stickEl.addEventListener('pointermove', (e) => {
+        if (e.pointerId === stick.id) moveStick(e);
+      });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        stickEl.addEventListener(type, (e) => { if (e.pointerId === stick.id) resetStick(); });
+      }
+
+      jumpBtn.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); // без фокуса и без эмуляции мыши
+        try { jumpBtn.setPointerCapture(e.pointerId); } catch (err) { /* не критично */ }
+        jumpBtn.classList.add('held');
+        if (inputFrozen()) return;
+        citrusState.jumpBuffer = CITRUS.jumpBuffer;
+        citrusState.jumpHeld = true;
+      });
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        jumpBtn.addEventListener(type, () => {
+          jumpBtn.classList.remove('held');
+          citrusState.jumpHeld = false;
+        });
+      }
+      // Клавиатурное «нажатие» кнопки (Enter/пробел на фокусе) тоже прыжок
+      jumpBtn.addEventListener('click', (e) => {
+        if (e.detail !== 0 || inputFrozen()) return;
+        citrusState.jumpBuffer = CITRUS.jumpBuffer;
+      });
+      for (const el of [stickEl, jumpBtn]) el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Ввод направления: клавиши дают ±1, стик — плавный вектор длиной до 1
+      const STICK_DEAD = 0.18;
+      function readMove(out) {
+        let forward = (heldDir('f+') ? 1 : 0) - (heldDir('f-') ? 1 : 0);
+        let strafe = (heldDir('s+') ? 1 : 0) - (heldDir('s-') ? 1 : 0);
+        let mag = forward || strafe ? 1 : 0;
+        const sl = Math.hypot(stick.x, stick.y);
+        if (!mag && stick.id !== null && sl > STICK_DEAD) {
+          const k = Math.min(1, (sl - STICK_DEAD) / (1 - STICK_DEAD)) / sl;
+          forward = -stick.y * k;
+          strafe = stick.x * k;
+          mag = Math.min(1, Math.hypot(forward, strafe));
+        }
+        out.forward = forward;
+        out.strafe = strafe;
+        out.mag = mag;
+        return out;
+      }
+      const _move = { forward: 0, strafe: 0, mag: 0 };
+
+      const citrusState = {
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        heading: 0,
+        grounded: false,
+        coyote: 0,
+        jumpBuffer: 0,
+        jumpHeld: false,
+        jumpTimer: 99,
+        spin: new THREE.Quaternion(),
+        island: home,
+        groundY: null,
+        groundNormal: new THREE.Vector3(0, 1, 0),
+        landImpact: 0,
+        landed: true,
+        rollSpeed: 0,
+      };
+      let lastIsland = home;
+      const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _wish = new THREE.Vector3();
+      const _axis = new THREE.Vector3(), _deltaQ = new THREE.Quaternion();
+      const _ray = new THREE.Raycaster(), _rayOrigin = new THREE.Vector3();
+      const _n = new THREE.Vector3(), _nm = new THREE.Matrix3();
+      const _local = new THREE.Vector3(), _nWorld = new THREE.Vector3();
+      const _tan = new THREE.Vector3(), _tmp = new THREE.Vector3();
+      const DOWN = new THREE.Vector3(0, -1, 0);
+      _ray.near = 0;
+      _ray.far = 60;
+
+      // Опора под точкой: высота и нормаль поверхности (остров или мост).
+      // Нормаль берётся из грани, по которой попал луч, поэтому скаты работают.
+      function surfaceAt(x, z, fromY) {
+        _rayOrigin.set(x, fromY, z);
+        _ray.set(_rayOrigin, DOWN);
+        const hits = _ray.intersectObjects(groundMeshes, false);
+        if (!hits.length) return null;
+        const hit = hits[0];
+        if (hit.face) {
+          _n.copy(hit.face.normal);
+          _nm.getNormalMatrix(hit.object.matrixWorld);
+          _n.applyMatrix3(_nm).normalize();
+        } else {
+          _n.copy(UP);
+        }
+        if (_n.y < 0) _n.negate();
+        return { y: hit.point.y, normal: _n, object: hit.object };
+      }
+
+      // Опора по пятну контакта: центр и четыре точки по краю шара. Берём самую
+      // высокую поверхность, иначе шар визуально тонет в буграх и рёбрах.
+      const _spanNormal = new THREE.Vector3();
+      function surfaceSpan(x, z, fromY, r) {
+        const center = surfaceAt(x, z, fromY);
+        if (!center) return null;
+        _spanNormal.copy(center.normal);
+        const obj = center.object;
+        let y = center.y;
+        const o = r * 0.62;
+        for (const [ox, oz] of [[o, 0], [-o, 0], [0, o], [0, -o]]) {
+          const h = surfaceAt(x + ox, z + oz, fromY);
+          if (h && h.y > y) y = h.y;
+        }
+        return { y, normal: _spanNormal, object: obj };
+      }
+
+      function dampAngle(current, target, lambda, dt) {
+        let d = (target - current + Math.PI) % TAU;
+        if (d < 0) d += TAU;
+        d -= Math.PI;
+        return current + d * (1 - Math.exp(-lambda * dt));
+      }
+
+      const _islandPos = new THREE.Vector3();
+      function resetCitrus(fell) {
+        const st = citrusState;
+        const rec = lastIsland || home;
+        rec.group.getWorldPosition(_islandPos);
+        // не в холм и не в дерево: отходим от центра острова в открытую сторону
+        const away = (rec.moundAt?.[0] || 0) < 0 ? 1 : -1;
+        const lx = -away * 1.5, lz = 1.35;
+        st.pos.set(_islandPos.x + lx * rec.scale, 0, _islandPos.z + lz * rec.scale);
+        const surf = surfaceAt(st.pos.x, st.pos.z, _islandPos.y + 8);
+        st.pos.y = (surf ? surf.y : _islandPos.y) + CITRUS.radius + 0.02;
+        st.vel.set(0, 0, 0);
+        st.grounded = true;
+        st.coyote = CITRUS.coyoteTime;
+        st.jumpBuffer = 0;
+        st.jumpTimer = 99;
+        st.island = rec;
+        st.groundY = surf ? surf.y : null;
+        st.groundNormal.set(0, 1, 0);
+        // Смотрит вглубь острова, а камера встаёт за спиной — в кадре свой остров
+        st.heading = Math.atan2(_islandPos.x - st.pos.x, _islandPos.z - st.pos.z);
+        citrus.root.position.copy(st.pos);
+        citrus.face.rotation.y = st.heading;
+        // После срыва камера встаёт на место сразу, а не летит через полкарты
+        if (view.follow) placeCameraBehind();
+        if (fell) {
+          notify(`Цитрус сорвался — он снова на острове «${rec.name}»`);
+          audio.sfx.fell();
+        }
+      }
+
+      // Столкновения со стволами, шипами и валунами своего острова:
+      // цилиндры в системе острова, отталкивание с небольшим отскоком.
+      function resolveColliders(pos, vel, R) {
+        const rec = citrusState.island;
+        if (!rec || !rec.colliders.length) return;
+        rec.group.updateWorldMatrix(true, false);
+        _local.copy(pos);
+        rec.group.worldToLocal(_local);
+        const lr = R / rec.scale;
+        let hit = false;
+        for (const c of rec.colliders) {
+          const dx = _local.x - c.x, dz = _local.z - c.z;
+          const d = Math.hypot(dx, dz);
+          const minD = c.r + lr;
+          if (d >= minD || d < 1e-5) continue;
+          // Всё, что ниже порога перешагивания и ниже шара, шар перекатывает
+          if (c.top - (_local.y - lr) < CITRUS.stepOver / rec.scale) continue;
+          _local.x = c.x + (dx / d) * minD;
+          _local.z = c.z + (dz / d) * minD;
+          _nWorld.set(dx / d, 0, dz / d).transformDirection(rec.group.matrixWorld).normalize();
+          const vn = vel.dot(_nWorld);
+          if (vn < 0) {
+            vel.addScaledVector(_nWorld, -vn * 1.35);
+            if (vn < -1.4) audio.sfx.collide(-vn / CITRUS.maxSpeed);
+          }
+          hit = true;
+        }
+        if (hit) {
+          pos.copy(_local);
+          rec.group.localToWorld(pos);
+        }
+      }
+
+      // Один шаг симуляции шара: опора, разгон в касательной плоскости,
+      // скатывание по уклону, сопротивление качению, прыжок, интеграция, столкновения.
+      function stepCitrus(h) {
+        const st = citrusState;
+        const R = CITRUS.radius;
+
+        const { forward, strafe, mag: wishMag } = readMove(_move);
+        camera.getWorldDirection(_fwd);
+        _fwd.y = 0;
+        if (_fwd.lengthSq() < 1e-8) _fwd.set(0, 0, -1);
+        _fwd.normalize();
+        _right.crossVectors(_fwd, UP).normalize();
+        _wish.set(0, 0, 0).addScaledVector(_fwd, forward).addScaledVector(_right, strafe);
+        const driving = _wish.lengthSq() > 1e-6;
+        if (driving) _wish.normalize();
+
+        const wasGrounded = st.grounded;
+        // Приземление — одно событие на касание: звук и пыль не дублируются, если
+        // удар поймали и выталкивание после шага, и опора на следующем шаге.
+        // Сила — скорость вдоль нормали, а не полная: качение по склону не «удар».
+        const land = (vn) => {
+          if (st.landed) return;
+          st.landed = true;
+          st.landImpact = Math.max(st.landImpact, Math.min(1, Math.max(0, vn) / CITRUS.maxSpeed));
+          audio.sfx.land(st.landImpact);
+        };
+
+        const surf = surfaceSpan(st.pos.x, st.pos.z, st.pos.y + R + 1.2, R);
+        const touching = !!surf && st.pos.y - R <= surf.y + 0.05 && st.vel.y <= 0.6;
+
+        if (touching) {
+          const n = surf.normal;
+          st.pos.y = surf.y + R;
+          st.groundY = surf.y;
+          st.groundNormal.copy(n);
+          const owner = surfaceOwner.get(surf.object);
+          if (owner) { st.island = owner; lastIsland = owner; }
+
+          // Вода тормозит качение, лава выносит на берег
+          const pond = st.island.pondWorld;
+          if (pond) {
+            const dxp = st.pos.x - pond.x, dzp = st.pos.z - pond.z;
+            if (dxp * dxp + dzp * dzp < pond.r * pond.r) {
+              if (st.island.hazard === 'lava') {
+                notify('Лава — Цитрус выбирается на берег');
+                resetCitrus(false);
+                return;
+              }
+              st.vel.multiplyScalar(Math.exp(-5.5 * h));
+            }
+          }
+
+          const vn = st.vel.dot(n);
+          if (!wasGrounded) land(-vn);
+          if (vn < 0) st.vel.addScaledVector(n, -vn);
+
+          if (driving) {
+            _tan.copy(_wish).addScaledVector(n, -_wish.dot(n));
+            if (_tan.lengthSq() > 1e-6) st.vel.addScaledVector(_tan.normalize(), CITRUS.accelGround * wishMag * h);
+          }
+
+          _tmp.set(0, -CITRUS.gravity, 0);
+          _tan.copy(_tmp).addScaledVector(n, -_tmp.dot(n));
+
+          // Статическое трение: на склоне, который трава держит, шар стоит, а не
+          // сползает. Сорвать его может только собственный разгон или прыжок.
+          _tmp.copy(st.vel).addScaledVector(n, -st.vel.dot(n));
+          const tanSpeed = _tmp.length();
+          if (!driving && tanSpeed < 1.4 && _tan.length() < CITRUS.gravity * CITRUS.stickHold) {
+            st.vel.set(0, 0, 0);
+          } else {
+            st.vel.addScaledVector(_tan, h);
+          }
+
+          const resist = driving ? CITRUS.coast : CITRUS.coast * 2.4;
+          st.vel.multiplyScalar(Math.exp(-resist * h));
+          if (driving && st.vel.dot(_wish) < 0) st.vel.multiplyScalar(Math.exp(-CITRUS.brake * h));
+
+          const hs = Math.hypot(st.vel.x, st.vel.z);
+          if (hs > CITRUS.maxSpeed) {
+            const k = CITRUS.maxSpeed / hs;
+            st.vel.x *= k;
+            st.vel.z *= k;
+          }
+
+          st.grounded = true;
+          st.coyote = CITRUS.coyoteTime;
+        } else {
+          st.grounded = false;
+          st.groundY = surf ? surf.y : null;
+          st.coyote = Math.max(0, st.coyote - h);
+          st.vel.y -= CITRUS.gravity * h;
+          if (driving) st.vel.addScaledVector(_wish, CITRUS.accelAir * wishMag * h);
+        }
+
+        st.jumpBuffer = Math.max(0, st.jumpBuffer - h);
+        if (st.jumpBuffer > 0 && st.coyote > 0) {
+          const n = touching ? surf.normal : UP;
+          st.vel.addScaledVector(n, CITRUS.jump - st.vel.dot(n));
+          st.coyote = 0;
+          st.jumpBuffer = 0;
+          st.jumpTimer = 0;
+          st.grounded = false;
+          audio.sfx.jump();
+        } else {
+          st.jumpTimer += h;
+        }
+
+        st.pos.addScaledVector(st.vel, h);
+        // Короткое нажатие режет высоту только сразу после отрыва — дальше полёт честный
+        if (!st.jumpHeld && st.jumpTimer < CITRUS.jumpCut && !st.grounded && st.vel.y > 0) {
+          st.vel.y *= Math.exp(-9 * h);
+        }
+        resolveColliders(st.pos, st.vel, R);
+
+        // Удар о поверхность после интеграции: выталкиваем и гасим ход в неё
+        const after = surfaceSpan(st.pos.x, st.pos.z, st.pos.y + R + 1.2, R);
+        const hitAfter = !!after && st.pos.y - R < after.y;
+        if (hitAfter) {
+          st.pos.y = after.y + R;
+          const vn = st.vel.dot(after.normal);
+          if (!st.grounded) land(-vn);
+          if (vn < 0) st.vel.addScaledVector(after.normal, -vn);
+        }
+        // Оторвался по-настоящему — следующее касание снова будет приземлением
+        if (!touching && !hitAfter) st.landed = false;
+
+        // Пружина: наступил — подбросило
+        for (const sp of springs) {
+          const dxs = st.pos.x - sp.x, dzs = st.pos.z - sp.z;
+          if (dxs * dxs + dzs * dzs > sp.r * sp.r * 1.5) continue;
+          if (st.vel.y > 1 || st.pos.y - R > sp.y + 0.8 || st.pos.y - R < sp.y - 0.5) continue;
+          st.vel.y = sp.power;
+          st.grounded = false;
+          st.coyote = 0;
+          sp.t = 1;
+          break;
+        }
+
+        // Перила держат на доске: за её край шар не выходит
+        const deck = (after && after.object.userData.bridge) || (surf && surf.object.userData.bridge);
+        if (deck) {
+          _tmp.copy(st.pos).sub(deck.start);
+          const lateral = _tmp.dot(deck.side);
+          const limit = deck.half - R * 0.55;
+          if (Math.abs(lateral) > limit) {
+            st.pos.addScaledVector(deck.side, (lateral > 0 ? limit : -limit) - lateral);
+            const v = st.vel.dot(deck.side);
+            if ((lateral > 0 && v > 0) || (lateral < 0 && v < 0)) {
+              st.vel.addScaledVector(deck.side, -v);
+              if (Math.abs(v) > 0.8) audio.sfx.rail();
+            }
+          }
+        }
+      }
+
+      function updateCitrus(dt, frozen) {
+        const st = citrusState;
+        if (frozen) {
+          st.vel.set(0, 0, 0);
+          citrus.root.position.copy(st.pos);
+          return;
+        }
+
+        st.landImpact = 0;
+        const steps = Math.min(3, Math.max(1, Math.ceil(dt / CITRUS.step)));
+        const h = dt / steps;
+        for (let i = 0; i < steps; i++) stepCitrus(h);
+
+        // Срыв считаем раз в кадр: ниже своего острова на fallDepth — возврат
+        const islandY = st.island ? st.island.group.getWorldPosition(_islandPos).y : 0;
+        if (st.pos.y < islandY - CITRUS.fallDepth) resetCitrus(true);
+
+        const speed = st.vel.length();
+        st.rollSpeed = speed;
+        if (speed > 0.08) {
+          st.heading = dampAngle(st.heading, Math.atan2(st.vel.x, st.vel.z), CITRUS.turn, dt);
+          _tmp.copy(st.vel).normalize();
+          _axis.crossVectors(st.grounded ? st.groundNormal : UP, _tmp);
+          if (_axis.lengthSq() > 1e-8) {
+            _deltaQ.setFromAxisAngle(_axis.normalize(), (speed * dt) / CITRUS.radius);
+            st.spin.premultiply(_deltaQ);
+            citrus.body.quaternion.copy(st.spin);
+          }
+        }
+
+        // Шар остаётся шаром: форма не деформируется, читаются только качение
+        // и поворот лица — так силуэт всегда узнаваем
+        citrus.root.position.copy(st.pos);
+        citrus.face.rotation.y = st.heading;
+      }
+
+      // Катящиеся камни: своя опора, своё трение, толчок шаром
+      function updatePushables(dt, frozen = false) {
+        const st = citrusState;
+        for (const p of pushables) {
+          // Разборка: камень не катится, а едет вместе с травяной шапкой своего острова.
+          // p.pos не трогаем — после сборки камень лежит там же, где лежал.
+          if (frozen) {
+            const turf = p.rec.turf;
+            p.mesh.position.copy(p.pos);
+            if (turf) p.mesh.position.addScaledVector(turf.position, p.rec.scale);
+            continue;
+          }
+          p.vel.y -= CITRUS.gravity * dt;
+          p.pos.addScaledVector(p.vel, dt);
+
+          const surf = surfaceSpan(p.pos.x, p.pos.z, p.pos.y + p.r + 1.5, p.r);
+          if (surf && p.pos.y - p.r < surf.y) {
+            p.pos.y = surf.y + p.r;
+            if (p.vel.y < 0) p.vel.y *= -0.18;
+            const k = Math.exp(-2.4 * dt);
+            p.vel.x *= k;
+            p.vel.z *= k;
+            const hs = Math.hypot(p.vel.x, p.vel.z);
+            if (hs > 3.2) {
+              const f = 3.2 / hs;
+              p.vel.x *= f;
+              p.vel.z *= f;
+            }
+          }
+
+          // толчок: импульс по нормали сближения делится между шаром и камнем
+          _tmp.copy(p.pos).sub(st.pos);
+          const d = _tmp.length();
+          const minD = p.r + CITRUS.radius;
+          if (d < minD && d > 1e-4) {
+            _tmp.multiplyScalar(1 / d);
+            const overlap = minD - d;
+            p.pos.addScaledVector(_tmp, overlap * 0.65);
+            st.pos.addScaledVector(_tmp, -overlap * 0.35);
+            const rel = st.vel.dot(_tmp) - p.vel.dot(_tmp);
+            if (rel > 0) {
+              p.vel.addScaledVector(_tmp, rel * 0.9);
+              st.vel.addScaledVector(_tmp, -rel * 0.65);
+            }
+          }
+
+          if (p.pos.y < p.home.y - 9) {
+            p.pos.copy(p.home);
+            p.vel.set(0, 0, 0);
+          }
+
+          const sp = Math.hypot(p.vel.x, p.vel.z);
+          if (sp > 0.05) {
+            _axis.set(p.vel.z, 0, -p.vel.x).normalize();
+            _deltaQ.setFromAxisAngle(_axis, (sp * dt) / p.r);
+            p.spin.premultiply(_deltaQ);
+            p.mesh.quaternion.copy(p.spin);
+          }
+          p.mesh.position.copy(p.pos);
+        }
+      }
+
+      // Финал: когда собрано всё, рассветный остров загорается
+      let finaleDone = false;
+      // silent — финал из сохранения: всё уже открыто, без уведомления и звука
+      function checkFinale(silent = false) {
+        if (finaleDone || collected < fruits.length || feathersFound < feathers.length) return;
+        finaleDone = true;
+        islands[islands.length - 1].glowLevel = 2.2;
+        if (finaleChest) {
+          finaleChest.treasure.visible = true;
+          finaleChest.opened = true;
+          if (silent) finaleChest.lid.rotation.x = -1.15;
+        }
+        if (!silent) notify('Архипелаг пройден — всё собрано!', 6000);
+      }
+
+      // =====================================================================
+      // 12. ОБРАТНАЯ СВЯЗЬ: тень под шаром, пыль из-под колёс, сбор плодов
+      // =====================================================================
+      const contact = new THREE.Mesh(new THREE.CircleGeometry(CITRUS.radius, 20), M.shadow);
+      contact.rotation.x = -Math.PI / 2;
+      contact.renderOrder = 1;
+      scene.add(contact);
+
+      const DUST_N = 64;
+      const dustPos = new Float32Array(DUST_N * 3);
+      const dustVel = new Float32Array(DUST_N * 3);
+      const dustLife = new Float32Array(DUST_N);
+      for (let i = 0; i < DUST_N; i++) dustPos[i * 3 + 1] = -999;
+      let dustCursor = 0;
+      const dustGeo = new THREE.BufferGeometry();
+      dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+      const dustPoints = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+        color: 0xe8e0c8, map: dotTex, size: 0.2, transparent: true, opacity: 0.5, depthWrite: false,
+      }));
+      dustPoints.frustumCulled = false;
+      scene.add(dustPoints);
+
+      function emitDust(n, power) {
+        const st = citrusState;
+        for (let i = 0; i < n; i++) {
+          dustCursor = (dustCursor + 1) % DUST_N;
+          const k = dustCursor, a = Math.random() * TAU, sp = (0.35 + Math.random() * 0.8) * power;
+          dustPos[k * 3] = st.pos.x + Math.cos(a) * 0.18;
+          dustPos[k * 3 + 1] = st.pos.y - CITRUS.radius + 0.04;
+          dustPos[k * 3 + 2] = st.pos.z + Math.sin(a) * 0.18;
+          dustVel[k * 3] = Math.cos(a) * sp;
+          dustVel[k * 3 + 1] = (0.25 + Math.random() * 0.5) * power;
+          dustVel[k * 3 + 2] = Math.sin(a) * sp;
+          dustLife[k] = 0.4 + Math.random() * 0.35;
+        }
+      }
+
+      let collected = 0, feathersFound = 0;
+      const _wp = new THREE.Vector3();
+
+      function collectNear(list, radius, onTake) {
+        const st = citrusState;
+        for (const f of list) {
+          if (f.taken) continue;
+          f.g.getWorldPosition(_wp);
+          if (_wp.distanceToSquared(st.pos) < radius * radius) {
+            f.taken = true;
+            f.g.visible = false;
+            emitDust(10, 1.1);
+            onTake(f);
+          }
+        }
+      }
+
+      function updateFeedback(dt, t) {
+        const st = citrusState;
+
+        // Тень есть только там, где под шаром настоящая земля: над пропастью её нет
+        const below = surfaceAt(st.pos.x, st.pos.z, st.pos.y + 10);
+        const air = below ? st.pos.y - CITRUS.radius - below.y : Infinity;
+        if (below && air < 5) {
+          contact.visible = true;
+          contact.position.set(st.pos.x, below.y + 0.02, st.pos.z);
+          contact.scale.setScalar(clamp(1 - air * 0.16, 0.3, 1));
+          M.shadow.opacity = clamp(0.34 - air * 0.055, 0.06, 0.34);
+        } else {
+          contact.visible = false;
+        }
+
+        if (st.landImpact > 0.3) emitDust(5 + Math.round(st.landImpact * 8), 0.6 + st.landImpact);
+        else if (st.grounded && st.rollSpeed > 3.4 && Math.random() < 0.3) emitDust(1, 0.45);
+
+        let alive = false;
+        for (let i = 0; i < DUST_N; i++) {
+          if (dustLife[i] <= 0) continue;
+          alive = true;
+          dustLife[i] -= dt;
+          dustVel[i * 3 + 1] -= 1.9 * dt;
+          dustPos[i * 3] += dustVel[i * 3] * dt;
+          dustPos[i * 3 + 1] += dustVel[i * 3 + 1] * dt;
+          dustPos[i * 3 + 2] += dustVel[i * 3 + 2] * dt;
+          if (dustLife[i] <= 0) dustPos[i * 3 + 1] = -999;
+        }
+        if (alive) dustGeo.attributes.position.needsUpdate = true;
+
+        for (const f of fruits) {
+          if (f.taken) continue;
+          f.g.position.y = f.base + Math.sin(t * 1.8 + f.phase) * 0.09;
+          f.g.rotation.y = t * 1.1 + f.phase;
+        }
+        for (const f of feathers) {
+          if (f.taken) continue;
+          f.g.position.y = f.base + Math.sin(t * 1.6 + f.phase) * 0.12;
+          f.g.rotation.y = t * 0.8 + f.phase;
+        }
+
+        collectNear(fruits, 0.5, () => {
+          collected++;
+          audio.sfx.fruit(collected - 1, collected === fruits.length);
+          notify(collected === fruits.length ? 'Все плоды собраны!' : `Плод найден — ${collected} из ${fruits.length}`, 2000);
+          saveProgress();
+        });
+        collectNear(feathers, 0.62, () => {
+          feathersFound++;
+          audio.sfx.feather(feathersFound === feathers.length);
+          notify(feathersFound === feathers.length ? 'Все перья собраны!' : `Перо найдено — ${feathersFound} из ${feathers.length}`, 2000);
+          saveProgress();
+        });
+        checkFinale();
+      }
+
+      // =====================================================================
+      // 13. КАМЕРА
+      //     Вид от третьего лица по умолчанию: цель едет за персонажем,
+      //     дистанция сжимается, а в движении камера сама встаёт ему за спину.
+      //     Обзор — та же орбита, но вокруг текущего острова.
+      // =====================================================================
+      const FOLLOW_DIST = 4.6;
+      // dist — желаемая дистанция в виде от третьего лица: колесо и щипок меняют её
+      const view = { follow: true, dist: FOLLOW_DIST };
+      const _pivot = new THREE.Vector3(), _prevTarget = new THREE.Vector3(), _shift = new THREE.Vector3();
+      const _camOff = new THREE.Vector3(), _face = new THREE.Vector3(), _chest = new THREE.Vector3(0, 0.4, 0);
+      let lastUserCam = 0;
+
+      // Камера встаёт точно за спиной персонажа
+      function placeCameraBehind() {
+        const st = citrusState;
+        _face.set(Math.sin(st.heading), 0, Math.cos(st.heading));
+        controls.target.copy(st.pos).add(_chest);
+        camera.position.copy(controls.target).addScaledVector(_face, -view.dist);
+        camera.position.y += 1.5;
+        controls.update();
+      }
+
+      function setFollow(on) {
+        if (view.follow === on) return;
+        view.follow = on;
+        label(btnCam, on);
+        controls.minDistance = on ? 2.4 : 4;
+        controls.maxDistance = on ? 8 : 120 * fitK;
+        if (on) {
+          controls.autoRotate = false;
+          label(btnSpin, false);
+          placeCameraBehind();
+        } else {
+          // Обзор: отходим туда, где остров виден целиком
+          const dist = 6 + 7 * citrusState.island.scale;
+          _camOff.copy(camera.position).sub(controls.target);
+          if (_camOff.lengthSq() < 1) _camOff.set(0.6, 1, 0.8);
+          _camOff.setLength(dist);
+          _camOff.y = Math.max(_camOff.y, dist * 0.45);
+          camera.position.copy(controls.target).add(_camOff);
+        }
+        controls.update();
+      }
+      btnCam.addEventListener('click', () => setFollow(!view.follow));
+      controls.addEventListener('start', () => { lastUserCam = performance.now(); });
+
+      // Камера не залезает в стволы и скалы: луч от персонажа к камере
+      // останавливает её перед первой непрозрачной преградой
+      const _occRay = new THREE.Raycaster();
+      const _occDir = new THREE.Vector3();
+      function avoidOcclusion() {
+        const rec = citrusState.island;
+        if (!rec) return;
+        _camOff.copy(camera.position).sub(controls.target);
+        const dist = _camOff.length();
+        if (dist < 0.6) return;
+        _occDir.copy(_camOff).multiplyScalar(1 / dist);
+        _occRay.set(controls.target, _occDir);
+        _occRay.far = dist;
+        const hits = _occRay.intersectObject(rec.group, true);
+        for (const h of hits) {
+          if (!h.object.isMesh) continue;
+          const m = h.object.material;
+          if (!m || m.transparent) continue;
+          if (h.distance < 0.8) continue;
+          camera.position.copy(controls.target).addScaledVector(_occDir, Math.max(1, h.distance - 0.3));
+          break;
+        }
+      }
+
+      function updateCamera(dt) {
+        const st = citrusState;
+        if (view.follow) {
+          _pivot.copy(st.pos).add(_chest);
+        } else {
+          // Обзор вокруг острова, на котором персонаж
+          st.island.group.getWorldPosition(_islandPos);
+          _pivot.set(_islandPos.x, _islandPos.y - 0.6, _islandPos.z);
+        }
+
+        _prevTarget.copy(controls.target);
+        controls.target.lerp(_pivot, 1 - Math.exp(-9 * dt));
+        _shift.copy(controls.target).sub(_prevTarget);
+        camera.position.add(_shift);
+
+        if (view.follow) {
+          // Автодоворот за спину: только когда шар катится и мышь не трогали
+          if (st.rollSpeed > 1.1 && performance.now() - lastUserCam > 1600) {
+            _camOff.copy(camera.position).sub(controls.target);
+            const dist = _camOff.length() || view.dist;
+            const cur = Math.atan2(_camOff.x, _camOff.z);
+            const want = st.heading + Math.PI;
+            const az = dampAngle(cur, want, 1.6, dt);
+            const lift = Math.asin(clamp(_camOff.y / dist, -1, 1));
+            camera.position.set(
+              controls.target.x + Math.sin(az) * Math.cos(lift) * dist,
+              controls.target.y + Math.sin(lift) * dist,
+              controls.target.z + Math.cos(az) * Math.cos(lift) * dist
+            );
+          }
+
+          _camOff.copy(camera.position).sub(controls.target);
+          const d = _camOff.length() || view.dist;
+          _camOff.setLength(THREE.MathUtils.damp(d, view.dist, 5, dt));
+          camera.position.copy(controls.target).add(_camOff);
+          camera.position.y = Math.max(camera.position.y, st.pos.y + 0.9); // не уходим под землю
+          avoidOcclusion();
+        }
+        const dBefore = view.follow ? camera.position.distanceTo(controls.target) : 0;
+        controls.update();
+        // Зум колесом/щипком OrbitControls применяет в update(): радиус меняется только
+        // от него (поворот и сдвиг радиус не трогают). Переносим зум в желаемую дистанцию,
+        // иначе подтяжка выше вернула бы камеру к исходной.
+        if (view.follow && dBefore > 1e-3) {
+          const lo = controls.minDistance, hi = controls.maxDistance;
+          const ratio = camera.position.distanceTo(controls.target) / clamp(dBefore, lo, hi);
+          if (Math.abs(ratio - 1) > 1e-3) view.dist = clamp(view.dist * ratio, lo, hi);
+        }
+      }
+
+      // =====================================================================
+      // 14. ПРОГРЕСС: что собрано, помнит IndexedDB
+      //     Схема одна: набор id плодов и перьев. Приватный режим браузера
+      //     просто ничего не сохраняет — игра остаётся играбельной.
+      // =====================================================================
+      const progress = { db: null };
+      let saveTimer = 0;
+      let saveDirty = false; // есть несохранённое: пишем, как только база готова
+
+      // Запись сразу, без отложенного таймера. Ошибка транзакции не роняет игру:
+      // помечаем прогресс несохранённым и пробуем при следующем случае.
+      function writeProgress() {
+        clearTimeout(saveTimer);
+        saveTimer = 0;
+        if (!progress.db || !saveDirty) return;
+        saveDirty = false;
+        try {
+          const tx = progress.db.transaction('world', 'readwrite');
+          tx.onerror = (e) => { e.preventDefault(); saveDirty = true; };
+          tx.onabort = () => { saveDirty = true; };
+          tx.objectStore('world').put({
+            fruits: fruits.filter((f) => f.taken).map((f) => f.id),
+            feathers: feathers.filter((f) => f.taken).map((f) => f.id),
+          }, 'progress');
+        } catch (err) { saveDirty = true; /* без хранилища играем без сохранения */ }
+      }
+
+      function saveProgress() {
+        saveDirty = true;
+        if (!progress.db) return; // база ещё открывается — запишем в onsuccess
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(writeProgress, 250);
+      }
+
+      // Вкладку прячут или закрывают — пишем немедленно: отложенный таймер
+      // в фоне может не дожить до срабатывания
+      document.addEventListener('visibilitychange', () => { if (document.hidden) writeProgress(); });
+      addEventListener('pagehide', writeProgress);
+
+      // Загруженное сохранение сливается с уже собранным в этой сессии:
+      // взятое не считается второй раз
+      function applyProgress(data) {
+        const hasFruit = new Set(Array.isArray(data.fruits) ? data.fruits : []);
+        const hasFeather = new Set(Array.isArray(data.feathers) ? data.feathers : []);
+        for (const f of fruits) {
+          if (!f.taken && hasFruit.has(f.id)) { f.taken = true; f.g.visible = false; collected++; }
+        }
+        for (const f of feathers) {
+          if (!f.taken && hasFeather.has(f.id)) { f.taken = true; f.g.visible = false; feathersFound++; }
+        }
+        refreshScore();
+        // Архипелаг уже был пройден раньше: сундук открыт тихо, без уведомления
+        checkFinale(true);
+      }
+
+      function resetProgress() {
+        clearTimeout(saveTimer);
+        saveTimer = 0;
+        saveDirty = false;
+        try {
+          if (progress.db) {
+            const tx = progress.db.transaction('world', 'readwrite');
+            tx.objectStore('world').delete('progress');
+            tx.oncomplete = () => location.reload();
+            tx.onerror = tx.onabort = () => location.reload();
+            return;
+          }
+        } catch (err) { /* сбрасываем в любом случае */ }
+        location.reload();
+      }
+
+      (function openProgress() {
+        let req;
+        try { req = indexedDB.open('citrus-archipelago', 1); } catch (err) { return; }
+        req.onupgradeneeded = () => req.result.createObjectStore('world');
+        req.onerror = (e) => { e.preventDefault(); /* без хранилища — просто играем */ };
+        req.onsuccess = () => {
+          const db = req.result;
+          progress.db = db;
+          // Другая вкладка обновляет схему — уступаем, чтобы не блокировать её
+          db.onversionchange = () => { db.close(); progress.db = null; };
+          try {
+            const get = db.transaction('world', 'readonly').objectStore('world').get('progress');
+            get.onsuccess = () => {
+              if (get.result && typeof get.result === 'object') applyProgress(get.result);
+              if (saveDirty) saveProgress(); // собранное до открытия базы
+            };
+            get.onerror = (e) => { e.preventDefault(); };
+          } catch (err) { /* хранилище недоступно — просто играем */ }
+        };
+      })();
+
+      // =====================================================================
+      // 15. ЦИКЛ КАДРА
+      // =====================================================================
+      archipelago.updateMatrixWorld(true);
+      resetCitrus(false);
+      placeCameraBehind();
+      refreshScore();
+      controls.autoRotate = false; // старт — за спиной персонажа, без карусели
+      label(btnSpin, false);
+      fit();
+      window.addEventListener('resize', fit);
+
+      // =====================================================================
+      // 16. САМОПРОВЕРКА ФИЗИКИ (?selftest)
+      //     Сценарии гоняют тот же шаг симуляции, что и игрок, только без
+      //     клавиатуры: так проверяется поведение, а не догадка о нём.
+      // =====================================================================
+      function selftest() {
+        const st = citrusState;
+        const R = CITRUS.radius;
+        const results = [];
+        const save = {
+          pos: st.pos.clone(), vel: st.vel.clone(), island: st.island,
+          heading: st.heading, grounded: st.grounded,
+        };
+        const stonesSave = pushables.map((p) => ({ pos: p.pos.clone(), vel: p.vel.clone() }));
+        const add = (name, ok, info) => results.push({ name, ok: !!ok, info: String(info) });
+
+        const place = (rec, wx, wz) => {
+          st.island = rec;
+          lastIsland = rec;
+          st.pos.set(wx, rec.pos.y + 10, wz);
+          const surf = surfaceAt(wx, wz, rec.pos.y + 16);
+          st.pos.y = (surf ? surf.y : rec.pos.y) + R;
+          st.vel.set(0, 0, 0);
+          st.grounded = true;
+          st.coyote = CITRUS.coyoteTime;
+          st.jumpBuffer = 0;
+        };
+        const step = (n) => { for (let i = 0; i < n; i++) stepCitrus(1 / 120); };
+        const drive = (dx, dz, speed, n) => {
+          for (let i = 0; i < n; i++) {
+            st.vel.x = dx * speed;
+            st.vel.z = dz * speed;
+            stepCitrus(1 / 120);
+          }
+        };
+
+        const home = islands[0];
+
+        // 1. Опора: стоит на земле, без зазора и без провала
+        place(home, home.pos.x, home.pos.z);
+        step(180);
+        const gap = st.pos.y - R - (st.groundY ?? -999);
+        add('опора: шар на земле', Math.abs(gap) < 0.02, `зазор ${gap.toFixed(3)}`);
+
+        // 2. Склон держит: без ввода не сползает
+        const p0 = st.pos.clone();
+        step(240);
+        const drift = Math.hypot(st.pos.x - p0.x, st.pos.z - p0.z);
+        add('склон: покой без сползания', drift < 0.25, `сдвиг ${drift.toFixed(2)}`);
+
+        // 3. Прыжок: подъём и приземление
+        place(home, home.pos.x, home.pos.z);
+        const baseY = st.pos.y;
+        st.jumpBuffer = CITRUS.jumpBuffer;
+        st.jumpHeld = true;
+        let peak = -Infinity;
+        for (let i = 0; i < 130; i++) { stepCitrus(1 / 120); peak = Math.max(peak, st.pos.y); }
+        st.jumpHeld = false;
+        step(220);
+        add('прыжок: высота и возврат', peak - baseY > 0.6 && st.grounded, `пик ${(peak - baseY).toFixed(2)}`);
+
+        // 4. Срыв: возврат на свой остров
+        st.pos.y = home.pos.y - 8;
+        updateCitrus(0.016, false);
+        const toCentre = Math.hypot(st.pos.x - home.pos.x, st.pos.z - home.pos.z);
+        add('срыв: возврат на остров', toCentre < 3.4 && st.island === home, `${toCentre.toFixed(2)} от центра`);
+
+        // 5. Мост: по доске на соседний остров
+        const next = islands[1];
+        const dir = new THREE.Vector3(next.pos.x - home.pos.x, 0, next.pos.z - home.pos.z).normalize();
+        const ang = Math.atan2(dir.z, dir.x);
+        const rim = home.rockR(0, ang) * 0.9 * home.scale;
+        place(home, home.pos.x + dir.x * rim, home.pos.z + dir.z * rim);
+        let reached = false;
+        for (let i = 0; i < 900 && !reached; i++) {
+          st.vel.x = dir.x * 4;
+          st.vel.z = dir.z * 4;
+          stepCitrus(1 / 120);
+          if (st.island === next) reached = true;
+        }
+        add('мост: переход на соседний остров', reached && st.island === next, `остров ${st.island.id}`);
+
+        // 6. Перила: с доски не выбрасывает
+        const bd = bridgeDecks[0].userData.bridge;
+        const mid = bd.start.clone().lerp(bd.end, 0.5);
+        place(home, mid.x, mid.z);
+        st.pos.y = mid.y + R;
+        for (let i = 0; i < 90; i++) {
+          st.vel.copy(bd.side).multiplyScalar(7);
+          st.vel.y = 0;
+          stepCitrus(1 / 120);
+        }
+        const lat = new THREE.Vector3().subVectors(st.pos, bd.start).dot(bd.side);
+        add('перила: держат на доске', Math.abs(lat) <= bd.half + 0.01, `смещение ${lat.toFixed(2)} из ${bd.half.toFixed(2)}`);
+
+        // 7. Пружина: подбрасывает выше обычного прыжка
+        if (springs.length) {
+          const sp = springs[0];
+          place(sp.rec, sp.x, sp.z);
+          let top = -Infinity;
+          for (let i = 0; i < 200; i++) { stepCitrus(1 / 120); top = Math.max(top, st.pos.y); }
+          add('пружина: подброс', top - sp.y > 1.4, `выше площадки на ${(top - sp.y).toFixed(2)}`);
+        }
+
+        // 8. Камень: толкается шаром
+        if (pushables.length) {
+          const stone = pushables[0];
+          const from = stone.pos.clone();
+          const rec = stone.rec;
+          const dxs = from.x - rec.pos.x, dzs = from.z - rec.pos.z;
+          const dist = Math.hypot(dxs, dzs) || 1;
+          const ux = dxs / dist, uz = dzs / dist;
+          // Шар ставим вплотную за камнем и толкаем коротко. Раньше толкали 2 с с
+          // середины острова: камень улетал за край, падал и возвращался ровно в home,
+          // и тест видел «укатился на 0.00». Меряем наибольший отход за толчок.
+          const back = stone.r + R + 0.3;
+          place(rec, from.x - ux * back, from.z - uz * back);
+          let moved = 0;
+          for (let i = 0; i < 150; i++) {
+            st.vel.x = ux * 3.4;
+            st.vel.z = uz * 3.4;
+            stepCitrus(1 / 120);
+            updatePushables(1 / 120);
+            moved = Math.max(moved, Math.hypot(stone.pos.x - from.x, stone.pos.z - from.z));
+          }
+          add('камень: катится от толчка', moved > 0.3, `укатился на ${moved.toFixed(2)}`);
+        }
+
+        // возвращаем всё как было
+        st.pos.copy(save.pos);
+        st.vel.copy(save.vel);
+        st.island = save.island;
+        lastIsland = save.island;
+        st.heading = save.heading;
+        st.grounded = save.grounded;
+        citrus.root.position.copy(st.pos);
+        pushables.forEach((p, i) => {
+          p.pos.copy(stonesSave[i].pos);
+          p.vel.copy(stonesSave[i].vel);
+          p.mesh.position.copy(p.pos);
+        });
+        if (view.follow) placeCameraBehind();
+
+        return results;
+      }
+      const urlFlags = new URLSearchParams(location.search);
+      if (urlFlags.has('selftest')) {
+        window.__selftest = selftest;
+        // Диагностическая сборка: отчёт в консоль, когда архипелаг полностью собрался —
+        // тесты опираются на исходные позиции островов, а во время сборки они смещены.
+        const runWhenAssembled = () => {
+          if (explode > 0.001) return setTimeout(runWhenAssembled, 100);
+          const report = selftest();
+          console.table(report);
+          console.log('самопроверка: ' + report.filter((r) => r.ok).length + ' из ' + report.length + ' пройдено');
+        };
+        setTimeout(runWhenAssembled, 500);
+      }
+
+      // Отладка из консоли (?debug или ?selftest): читаемое состояние персонажа без доступа
+      // к внутренностям сцены. Имя отличается от внутреннего объекта citrusState.
+      if (urlFlags.has('debug') || urlFlags.has('selftest')) {
+        window.citrusDebug = () => ({
+          pos: citrusState.pos.toArray().map((n) => Math.round(n * 100) / 100),
+          vel: citrusState.vel.toArray().map((n) => Math.round(n * 100) / 100),
+          grounded: citrusState.grounded,
+          speed: Math.round(citrusState.rollSpeed * 100) / 100,
+          groundY: citrusState.groundY === null ? null : Math.round(citrusState.groundY * 1000) / 1000,
+          air: citrusState.groundY === null ? null : Math.round((citrusState.pos.y - CITRUS.radius - citrusState.groundY) * 1000) / 1000,
+          heading: Math.round(citrusState.heading * 100) / 100,
+          island: lastIsland ? lastIsland.id : null,
+          fruits: `${collected}/${fruits.length}`,
+          feathers: `${feathersFound}/${feathers.length}`,
+          fps: Math.round(fpsNow),
+          parts: registry.length,
+          view: view.follow ? 'follow' : 'orbit',
+          islands: islands.map((r) => ({ id: r.id, pos: r.pos.toArray().map((n) => Math.round(n * 10) / 10) })),
+        });
+        window.setFollow = setFollow;
+        window.citrusAudio = audio.state;
+      }
+
+      const clock = new THREE.Clock();
+      let explode = 1; // при загрузке архипелаг собирается из разобранного вида
+      let frames = 0, acc = 0, lastZoom = 1, fpsNow = 0;
+      if (!soft) renderer.compile(scene, camera);
+
+      function frame() {
+        const dt = Math.min(clock.getDelta(), 0.05);
+        const t = clock.elapsedTime;
+
+        explode = THREE.MathUtils.damp(explode, state.target, 2.4, dt);
+        for (const n of explodables) {
+          const k = smooth(clamp((explode - n.delay * 0.3) / 0.7, 0, 1));
+          const bob = n.bob ? Math.sin(t * n.bob.sp + n.bob.ph) * n.bob.amp : 0;
+          n.obj.position.set(n.rest.x + n.off.x * k, n.rest.y + n.off.y * k + bob, n.rest.z + n.off.z * k);
+        }
+
+        // Камера отъезжает вместе с разборкой, чтобы всё оставалось в кадре
+        if (!view.follow) {
+          const zoom = 1 + 0.6 * smooth(clamp(explode, 0, 1));
+          camera.position.sub(controls.target).multiplyScalar(zoom / lastZoom).add(controls.target);
+          lastZoom = zoom;
+        }
+
+        archipelago.position.y = Math.sin(t * 0.7) * 0.12;
+        archipelago.updateMatrixWorld(true);
+        for (const f of animators) f(t, dt);
+
+        const frozen = explode > 0.02;
+        updateCitrus(dt, frozen);
+        updatePushables(dt, frozen);
+        followSun(citrusState.pos);
+        for (const sp of springs) {
+          if (sp.t > 0) {
+            sp.t = Math.max(0, sp.t - dt * 4);
+            const k = sp.t;
+            sp.cap.scale.set(1 + k * 0.3, 0.6 - k * 0.35, 1 + k * 0.3);
+          }
+        }
+        if (finaleChest && finaleChest.opened) {
+          finaleChest.lid.rotation.x = THREE.MathUtils.damp(finaleChest.lid.rotation.x, -1.15, 4, dt);
+          finaleChest.treasure.rotation.y += dt * 1.6;
+        }
+        updateFeedback(dt, t);
+        audio.update(dt, citrusState, frozen);
+        updateCamera(dt);
+        renderer.render(scene, camera);
+
+        frames++;
+        acc += dt;
+        if (acc >= 0.5) {
+          fpsNow = frames / acc;
+          refreshScore();
+          if (noteUntil && performance.now() > noteUntil) {
+            noteEl.classList.remove('on');
+            noteUntil = 0;
+          }
+          frames = 0;
+          acc = 0;
+        }
+      }
+
+      // Кадр в try/catch, а новый кадр заказан до него: исключение в одном кадре
+      // не останавливает игру навсегда. В консоль — один раз, чтобы не заспамить.
+      let frameFailed = false;
+      function tick() {
+        requestAnimationFrame(tick);
+        try {
+          frame();
+          if (!window.__citrusStarted) {
+            window.__citrusStarted = true;
+            clearTimeout(window.__citrusBootTimer);
+            const fb = $('fallback');
+            if (fb.dataset.boot) { fb.style.display = 'none'; delete fb.dataset.boot; }
+          }
+        } catch (err) {
+          if (!frameFailed) {
+            frameFailed = true;
+            console.error('Citrus Journey: ошибка в кадре, игра продолжает работу', err);
+          }
+        }
+      }
+      tick();
+    </script>
+  </body>
+</html>
